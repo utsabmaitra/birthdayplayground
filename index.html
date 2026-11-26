@@ -168,9 +168,110 @@
       animation: micPulse 1.5s infinite;
     }
 
+    /* Responsive Sizing (preserves exact single-row dock, hint pill & toast card layouts) */
+    :root {
+      --dock-clearance: 5.5rem;
+    }
+
+    #party-footer {
+      bottom: max(0.65rem, env(safe-area-inset-bottom, 0px));
+    }
+
+    #party-dock {
+      transform-origin: bottom center;
+      padding: clamp(0.3rem, 1.1vw, 0.5rem);
+      gap: clamp(0.22rem, 1vw, 0.5rem);
+    }
+
+    #party-dock .dock-btn {
+      padding: clamp(0.46rem, 1.6vw, 0.625rem) clamp(0.42rem, 1.8vw, 0.875rem);
+      font-size: clamp(0.68rem, 2.7vw, 0.875rem);
+      gap: clamp(0.2rem, 0.8vw, 0.375rem);
+      line-height: 1.15;
+    }
+
+    #party-dock .dock-btn.dock-icon-btn {
+      padding-left: clamp(0.44rem, 1.7vw, 0.75rem);
+      padding-right: clamp(0.44rem, 1.7vw, 0.75rem);
+    }
+
+    #party-dock .dock-divider {
+      height: clamp(1.25rem, 4vw, 1.75rem);
+      margin-left: clamp(0.05rem, 0.35vw, 0.125rem);
+      margin-right: clamp(0.05rem, 0.35vw, 0.125rem);
+    }
+
+    @media (min-width: 640px) and (max-width: 767.98px) {
+      #party-dock {
+        padding: 0.375rem;
+        gap: 0.3rem;
+      }
+      #party-dock .dock-btn,
+      #party-dock .dock-btn.dock-icon-btn {
+        padding: 0.5rem 0.55rem;
+        font-size: 0.75rem;
+        gap: 0.25rem;
+      }
+    }
+
+    @media (max-height: 460px) {
+      #party-footer {
+        bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
+      }
+      #party-dock {
+        padding: 0.28rem;
+        gap: 0.25rem;
+      }
+      #party-dock .dock-btn,
+      #party-dock .dock-btn.dock-icon-btn {
+        padding: 0.38rem 0.52rem;
+        font-size: 0.72rem;
+      }
+    }
+
+    /* Hint Pill Card: exact same pill look, responsive width & balanced wrapping on narrow screens */
+    #hint-pill {
+      bottom: var(--dock-clearance);
+      width: max-content;
+      max-width: calc(100vw - 1.25rem);
+    }
+
+    #hint-pill-card {
+      padding: clamp(0.25rem, 1vw, 0.35rem) clamp(0.75rem, 2.8vw, 0.95rem);
+      font-size: clamp(0.64rem, 2.55vw, 0.76rem);
+      line-height: 1.35;
+      text-wrap: balance;
+    }
+
+    /* Toast Card: exact same glass card look, responsive fluid typography & width */
+    #toast-banner {
+      bottom: var(--dock-clearance);
+      width: max-content;
+      max-width: min(calc(100vw - 1.5rem), 34rem);
+    }
+
+    #toast-card {
+      padding: clamp(0.5rem, 2vw, 0.75rem) clamp(0.9rem, 3.5vw, 1.25rem);
+    }
+
+    #toast-title {
+      font-size: clamp(0.95rem, 4.1vw, 1.5rem);
+      line-height: 1.2;
+      overflow-wrap: break-word;
+    }
+
+    #toast-subtitle {
+      font-size: clamp(0.7rem, 2.85vw, 0.875rem);
+      line-height: 1.35;
+      overflow-wrap: break-word;
+    }
+
   </style>
 </head>
 <body class="text-white">
+  <!-- Preloads Fredoka 700 during HTML parse so the 3D pole banner renders immediately on frame 1 -->
+  <span aria-hidden="true" class="font-festive font-bold" style="position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;font-size:68px;">HAPPY BIRTHDAY</span>
+
   <!-- Fullscreen 3D Canvas Container -->
   <div id="canvas-container"></div>
 
@@ -234,13 +335,13 @@
     </div>
   </header>
 
-  <!-- Celebration / Wish Toast Banner (cleanly positioned above bottom dock, never overlaps header) -->
-  <div id="toast-banner" class="fixed bottom-[5.5rem] sm:bottom-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none hidden max-w-[92vw]">
-    <div class="glass-panel rounded-2xl px-4 py-2.5 sm:px-5 sm:py-3 text-center border border-amber-300/40 shadow-2xl">
-      <div id="toast-title" class="font-festive text-base sm:text-xl font-bold bg-gradient-to-r from-amber-300 via-pink-300 to-sky-300 bg-clip-text text-transparent">
+  <!-- Celebration / Wish Toast Banner (same card layout, responsive above bottom dock) -->
+  <div id="toast-banner" class="fixed left-1/2 -translate-x-1/2 z-40 pointer-events-none hidden">
+    <div id="toast-card" class="glass-panel rounded-2xl text-center border border-amber-300/40 shadow-2xl">
+      <div id="toast-title" class="font-festive font-bold bg-gradient-to-r from-amber-300 via-pink-300 to-sky-300 bg-clip-text text-transparent">
         ✨ Make a Wish! ✨
       </div>
-      <div id="toast-subtitle" class="text-xs sm:text-sm opacity-90 mt-0.5 font-medium">
+      <div id="toast-subtitle" class="opacity-90 mt-0.5 font-medium">
         All candles blown out — let the celebration begin!
       </div>
     </div>
@@ -260,20 +361,20 @@
     </div>
   </div>
 
-  <!-- Subtle Hint Badge (bottom-left on desktop, auto-fades after interaction) -->
-  <div id="hint-pill" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-20 pointer-events-none transition-opacity duration-500">
-    <div class="glass-panel rounded-full px-3.5 py-1 text-[11px] sm:text-xs font-medium opacity-85 text-center whitespace-nowrap">
+  <!-- Subtle Hint Badge (same pill layout, responsive to screen width) -->
+  <div id="hint-pill" class="fixed left-1/2 -translate-x-1/2 z-20 pointer-events-none transition-opacity duration-500">
+    <div id="hint-pill-card" class="glass-panel rounded-2xl sm:rounded-full font-medium opacity-85 text-center whitespace-normal sm:whitespace-nowrap">
       Drag to orbit · Pop balloons · Unwrap gifts · Whack piñata · Click sky for fireworks 🎆
     </div>
   </div>
 
-  <!-- Bottom Interactive Party Dock -->
-  <footer class="fixed bottom-3 left-2.5 right-2.5 z-30 pointer-events-none flex justify-center">
-    <div class="glass-panel pointer-events-auto rounded-2xl p-1.5 sm:p-2 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full">
+  <!-- Bottom Interactive Party Dock (exact same single-row layout, fluidly responsive) -->
+  <footer id="party-footer" class="fixed left-2 right-2 sm:left-2.5 sm:right-2.5 z-30 pointer-events-none flex justify-center">
+    <div id="party-dock" class="glass-panel pointer-events-auto rounded-2xl flex items-center flex-nowrap">
       <!-- Primary Hold-to-Blow Action -->
       <button
         id="btn-blow"
-        class="blow-btn rounded-xl px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+        class="blow-btn dock-btn rounded-xl font-bold flex items-center whitespace-nowrap shrink-0"
         title="Hold button or press Spacebar to blow out candles"
       >
         <span>🌬️</span>
@@ -283,33 +384,39 @@
       <!-- Microphone Blow Toggle -->
       <button
         id="btn-mic"
-        class="hud-btn rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+        class="hud-btn dock-btn dock-icon-btn rounded-xl font-semibold flex items-center whitespace-nowrap shrink-0"
         title="Use your real microphone to blow out the candles"
       >
         <span>🎤</span>
         <span class="hidden sm:inline">Mic Blow</span>
       </button>
 
-      <div class="w-px h-7 bg-white/15 shrink-0 mx-0.5"></div>
+      <div class="dock-divider w-px bg-white/15 shrink-0"></div>
 
       <!-- Relight Candles -->
-      <button id="btn-relight" class="hud-btn rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0" title="Relight all candles">
+      <button id="btn-relight" class="hud-btn dock-btn rounded-xl font-semibold flex items-center whitespace-nowrap shrink-0" title="Relight all candles">
         <span>🔥</span>
         <span>Relight</span>
       </button>
 
       <!-- Interactive 3D Cake Knife / Cut a Slice -->
-      <button id="btn-slice" class="hud-btn rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0" title="Pick up the 3D knife to slice the cake">
+      <button id="btn-slice" class="hud-btn dock-btn rounded-xl font-semibold flex items-center whitespace-nowrap shrink-0" title="Pick up the 3D knife to slice the cake">
         <span id="slice-icon">🔪</span>
         <span id="slice-label">Cut Cake</span>
       </button>
 
-      <div class="w-px h-7 bg-white/15 shrink-0 mx-0.5"></div>
+      <div class="dock-divider w-px bg-white/15 shrink-0"></div>
 
       <!-- Release Balloons -->
-      <button id="btn-balloons" class="hud-btn rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0" title="Release a cluster of buoyant helium balloons">
+      <button id="btn-balloons" class="hud-btn dock-btn dock-icon-btn rounded-xl font-semibold flex items-center whitespace-nowrap shrink-0" title="Release a cluster of buoyant helium balloons">
         <span>🎈</span>
         <span class="hidden sm:inline">Balloons</span>
+      </button>
+
+      <!-- Hang New Piñata -->
+      <button id="btn-new-pinata" class="hud-btn dock-btn dock-icon-btn rounded-xl font-semibold flex items-center whitespace-nowrap shrink-0" title="Hang a fresh piñata">
+        <span>🪅</span>
+        <span class="hidden sm:inline">New Piñata</span>
       </button>
     </div>
   </footer>
@@ -560,6 +667,7 @@
         this.musicPlaying = false;
         this.musicTimer = null;
         this.musicStep = 0;
+        this.suspendedByBackground = false;
 
         // Wind noise node references for smooth continuous blowing
         this.windGain = null;
@@ -586,6 +694,7 @@
       /** Lazily initializes or resumes AudioContext after user gesture */
       ensureContext() {
         try {
+          if (document.hidden) return null;
           if (!this.ctx) {
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             if (!AudioCtx) return null;
@@ -595,6 +704,14 @@
             this.masterGain.connect(this.ctx.destination);
             this._setupWindNode();
           }
+          if (this.suspendedByBackground) {
+            this.suspendedByBackground = false;
+            if (this.masterGain) {
+              const now = this.ctx.currentTime;
+              this.masterGain.gain.cancelScheduledValues(now);
+              this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.75, now);
+            }
+          }
           if (this.ctx.state === 'suspended') {
             this.ctx.resume();
           }
@@ -602,6 +719,30 @@
         } catch (err) {
           console.warn('AudioContext unavailable:', err);
           return null;
+        }
+      }
+
+      /** Immediately stops all music, wind noise, and suspends Web Audio when leaving or switching tabs */
+      stopAllAudio() {
+        this.musicPlaying = false;
+        if (this.musicTimer) {
+          clearTimeout(this.musicTimer);
+          this.musicTimer = null;
+        }
+        if (this.ctx) {
+          const now = this.ctx.currentTime;
+          if (this.windGain) {
+            this.windGain.gain.cancelScheduledValues(now);
+            this.windGain.gain.setValueAtTime(0, now);
+          }
+          if (this.masterGain) {
+            this.masterGain.gain.cancelScheduledValues(now);
+            this.masterGain.gain.setValueAtTime(0, now);
+          }
+          if (this.ctx.state === 'running') {
+            this.ctx.suspend().catch(() => {});
+          }
+          this.suspendedByBackground = true;
         }
       }
 
@@ -1208,7 +1349,9 @@
       c.width = canvasW;
       c.height = canvasH;
       const ctx = c.getContext('2d');
-      ctx.clearRect(0, 0, canvasW, canvasH);
+      // Solid black outer bezel matching the original banner layout
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, canvasW, canvasH);
 
       const drawRoundedRect = (x, y, w, h, r) => {
         ctx.beginPath();
@@ -1256,113 +1399,15 @@
       ctx.fillText(bannerText, canvasW / 2, canvasH / 2 + 4);
 
       const tex = new THREE.CanvasTexture(c);
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
       tex.needsUpdate = true;
 
       // Compute proportional 3D plane width clamped cleanly inside the pergola pole span
       const worldHeight = 1.2;
       const worldWidth = Math.min(10.8, Math.max(4.15, worldHeight * (canvasW / canvasH)));
       return { texture: tex, worldWidth, worldHeight };
-    }
-
-    /** Creates flat piped-frosting lettering drawn directly onto the chocolate glaze top of Tier 2 */
-    function createCakeTopInscriptionTexture(name) {
-      const size = 1024;
-      const cx = size / 2;
-      const cy = size / 2;
-      const c = document.createElement('canvas');
-      c.width = size;
-      c.height = size;
-      const ctx = c.getContext('2d');
-      ctx.clearRect(0, 0, size, size);
-
-      const display = (name && name.trim()) ? name.trim() : '';
-
-      // Helper: piped icing stroke with soft dark-chocolate shadow underneath & creamy highlight
-      const drawPipedText = (text, y, fontSize, fillColor, outlineColor, outlineWidth) => {
-        ctx.save();
-        ctx.font = `700 ${fontSize}px Fredoka, Inter, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.lineJoin = 'round';
-        ctx.lineCap = 'round';
-
-        // Soft icing drop shadow onto the rich chocolate glaze
-        ctx.shadowColor = 'rgba(42, 16, 8, 0.65)';
-        ctx.shadowBlur = 12;
-        ctx.shadowOffsetY = 6;
-        ctx.strokeStyle = outlineColor;
-        ctx.lineWidth = outlineWidth;
-        ctx.strokeText(text, cx, y);
-
-        // Creamy piped frosting body
-        ctx.shadowColor = 'transparent';
-        ctx.fillStyle = fillColor;
-        ctx.fillText(text, cx, y);
-
-        // Subtle glossy icing top-edge sheen
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-        ctx.fillText(text, cx, y - 2);
-        ctx.restore();
-      };
-
-      // Delicate piped frosting pearl dots & pastel flourish arcs matching the cake's frosting palette
-      const drawFlourish = (yPos, flipY = 1) => {
-        ctx.save();
-        ctx.strokeStyle = '#ffd6e7';
-        ctx.lineWidth = 7;
-        ctx.lineCap = 'round';
-        ctx.shadowColor = 'rgba(42, 16, 8, 0.5)';
-        ctx.shadowBlur = 6;
-        ctx.shadowOffsetY = 3;
-
-        ctx.beginPath();
-        ctx.moveTo(cx - 120, yPos + 10 * flipY);
-        ctx.quadraticCurveTo(cx - 58, yPos - 14 * flipY, cx, yPos + 4 * flipY);
-        ctx.quadraticCurveTo(cx + 58, yPos - 14 * flipY, cx + 120, yPos + 10 * flipY);
-        ctx.stroke();
-
-        // Center berry glaze icing dot & flanking vanilla frosting pearls
-        const dots = [
-          { x: cx, y: yPos + 4 * flipY, r: 9, col: '#ff6b9d' },
-          { x: cx - 134, y: yPos + 12 * flipY, r: 6.5, col: '#fff5e4' },
-          { x: cx + 134, y: yPos + 12 * flipY, r: 6.5, col: '#fff5e4' }
-        ];
-        dots.forEach(d => {
-          ctx.beginPath();
-          ctx.fillStyle = d.col;
-          ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-          ctx.fill();
-        });
-        ctx.restore();
-      };
-
-      // Inner writing safe radius ~330px so writing stays crisp inside the candle ring
-      if (!display) {
-        // Default: only "Happy Birthday!" written cleanly across center
-        drawFlourish(cy - 175, 1);
-        drawPipedText('Happy', cy - 58, 118, '#ffd6e7', '#ff6b9d', 12);
-        drawPipedText('Birthday!', cy + 68, 114, '#fff8ed', '#f5b7cf', 12);
-        drawFlourish(cy + 180, -1);
-      } else {
-        // Personalized: "Happy Birthday" on top + recipient name below (auto-scaled to fit cleanly)
-        drawFlourish(cy - 188, 1);
-        drawPipedText('Happy Birthday', cy - 72, 76, '#ffd6e7', '#ff6b9d', 10);
-
-        const nameLine = `${display}!`;
-        let nameSize = 112;
-        const maxLineWidth = 600;
-        ctx.font = `700 ${nameSize}px Fredoka, Inter, sans-serif`;
-        while (ctx.measureText(nameLine).width > maxLineWidth && nameSize > 42) {
-          nameSize -= 4;
-          ctx.font = `700 ${nameSize}px Fredoka, Inter, sans-serif`;
-        }
-        drawPipedText(nameLine, cy + 56, nameSize, '#fff8ed', '#f5b7cf', Math.max(8, Math.round(nameSize * 0.11)));
-        drawFlourish(cy + 178, -1);
-      }
-
-      const tex = new THREE.CanvasTexture(c);
-      tex.needsUpdate = true;
-      return tex;
     }
 
     /* =====================================================================
@@ -1375,6 +1420,7 @@
         this.linkConfig = linkConfig || parseBirthdayLinkConfig();
         this.animFrameId = null;
         this.expirationCheckInterval = null;
+        this.celebrationTimers = [];
         this.expired = false;
 
         // App state (name sourced from URL link; default is only Happy Birthday)
@@ -1457,14 +1503,19 @@
         this._bindUIEvents();
         this._bindPointerEvents();
 
-        // Sync initial UI state
+        // Sync initial UI state & responsive dock/hint/toast sizing
         this._updateModeButtonUI();
+        this._syncResponsiveDockAndHud();
+        requestAnimationFrame(() => this._syncResponsiveDockAndHud());
+        window.addEventListener('orientationchange', () => {
+          setTimeout(() => this._syncResponsiveDockAndHud(), 120);
+        });
 
-        // Re-render cake topper & banner textures once Fredoka webfont finishes loading
-        if (document.fonts && document.fonts.ready) {
-          document.fonts.ready.then(() => {
+        // Only re-render banner if Fredoka 700 hadn't finished loading before initial draw
+        if (document.fonts && typeof document.fonts.check === 'function' && !document.fonts.check('700 68px Fredoka')) {
+          document.fonts.load('700 68px Fredoka').then(() => {
             if (!this.expired) this.updateBirthdayName(this.birthdayName);
-          });
+          }).catch(() => {});
         }
 
         // If link has an expiration time, watch for expiration while page is open
@@ -1474,6 +1525,35 @@
               this.handleLinkExpired();
             }
           }, 5000);
+        }
+      }
+
+      stopAllAudioAndMusic() {
+        this.sound.stopAllAudio();
+
+        if (this.celebrationTimers && this.celebrationTimers.length > 0) {
+          this.celebrationTimers.forEach(id => clearTimeout(id));
+          this.celebrationTimers = [];
+        }
+
+        this.isBlowingButton = false;
+        this.isSpaceHeld = false;
+        this.windStrength = 0;
+
+        const blowBtn = document.getElementById('btn-blow');
+        if (blowBtn) blowBtn.classList.remove('blowing');
+
+        const musicBtn = document.getElementById('music-toggle');
+        if (musicBtn) musicBtn.classList.remove('active-pill');
+        const musicIcon = document.getElementById('music-icon');
+        if (musicIcon) musicIcon.textContent = '🎵';
+
+        if (this.micActive) {
+          this._stopMicBlow();
+          const micBtn = document.getElementById('btn-mic');
+          if (micBtn) micBtn.classList.remove('mic-active');
+          const meterBar = document.getElementById('mic-meter-bar');
+          if (meterBar) meterBar.classList.add('hidden');
         }
       }
 
@@ -1488,9 +1568,7 @@
           cancelAnimationFrame(this.animFrameId);
           this.animFrameId = null;
         }
-        if (this.sound.musicPlaying) this.sound.toggleMusic();
-        this.sound.setWindLevel(0);
-        this._stopMicBlow();
+        this.stopAllAudioAndMusic();
         showExpiredScreen(this.linkConfig);
       }
 
@@ -1510,7 +1588,7 @@
           0.1,
           140
         );
-        this.camera.position.set(0.4, 5.4, 10.6);
+        this.camera.position.set(0.0, 4.9, 6.95);
 
         this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
         this.renderer.setSize(container.clientWidth, container.clientHeight);
@@ -1526,7 +1604,7 @@
           this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
           this.controls.enableDamping = true;
           this.controls.dampingFactor = 0.065;
-          this.controls.target.set(0, 3.0, 0);
+          this.controls.target.set(0, 3.0, -0.3);
           this.controls.minDistance = 3.2;
           this.controls.maxDistance = 19.0;
           this.controls.maxPolarAngle = Math.PI * 0.485;
@@ -1540,7 +1618,7 @@
           });
         } else {
           // Graceful fallback if CDN OrbitControls didn't load
-          this.controls = { target: new THREE.Vector3(0, 3.0, 0), update: () => this.camera.lookAt(0, 3.0, 0) };
+          this.controls = { target: new THREE.Vector3(0, 3.0, -0.3), update: () => this.camera.lookAt(0, 3.0, -0.3) };
         }
 
         window.addEventListener('resize', () => this._onResize());
@@ -1554,6 +1632,30 @@
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(w, h);
+        this._syncResponsiveDockAndHud();
+      }
+
+      /** Keeps the single-row dock fitted inside any viewport width and positions hint/toast cleanly above it */
+      _syncResponsiveDockAndHud() {
+        const footer = document.getElementById('party-footer');
+        const dock = document.getElementById('party-dock');
+        if (!footer || !dock || footer.classList.contains('hidden')) return;
+
+        // Reset scale first to measure true natural single-row width
+        dock.style.transform = '';
+        const availableW = Math.max(220, window.innerWidth - 16);
+        const naturalW = dock.scrollWidth;
+        if (naturalW > availableW) {
+          const scale = Math.max(0.62, availableW / naturalW);
+          dock.style.transform = `scale(${scale.toFixed(4)})`;
+        }
+
+        const rect = dock.getBoundingClientRect();
+        if (rect.height > 0) {
+          const gap = window.innerWidth < 640 ? 10 : 14;
+          const clearance = Math.ceil(Math.max(0, window.innerHeight - rect.top) + gap);
+          document.documentElement.style.setProperty('--dock-clearance', `${clearance}px`);
+        }
       }
 
       /* -------------------------------------------------------------------
@@ -1815,6 +1917,7 @@
                 color: 0xffc864,
                 transparent: true,
                 opacity: 0.72,
+                depthWrite: false,
                 blending: THREE.AdditiveBlending
               })
             );
@@ -1860,7 +1963,6 @@
         this.bannerTexture = bannerData.texture;
         const bannerMat = new THREE.MeshStandardMaterial({
           map: this.bannerTexture,
-          transparent: true,
           roughness: 0.6,
           side: THREE.DoubleSide
         });
@@ -1882,12 +1984,6 @@
           this.bannerMesh.geometry = new THREE.PlaneGeometry(bannerData.worldWidth, bannerData.worldHeight);
           if (oldTex) oldTex.dispose();
           if (oldGeo) oldGeo.dispose();
-        }
-        if (this.cakeInscriptionMat) {
-          const oldCakeTex = this.cakeInscriptionMat.map;
-          this.cakeInscriptionMat.map = createCakeTopInscriptionTexture(this.birthdayName);
-          this.cakeInscriptionMat.needsUpdate = true;
-          if (oldCakeTex) oldCakeTex.dispose();
         }
       }
 
@@ -2102,7 +2198,7 @@
           const count = Math.floor(thetaLength * radius * 16);
           for (let i = 0; i < count; i++) {
             const sa = thetaStart + 0.07 + Math.random() * Math.max(0.02, thetaLength - 0.14);
-            const sr = (radius === t1R ? t2R + 0.06 : 0.58) + Math.random() * ((radius === t1R ? t1R - t2R - 0.12 : radius - 0.64));
+            const sr = (radius === t1R ? t2R + 0.06 : 0.12) + Math.random() * ((radius === t1R ? t1R - t2R - 0.12 : radius - 0.2));
             if (sr >= radius - 0.05 || sr < 0.08) continue;
             const sp = new THREE.Mesh(
               sprinkleGeo,
@@ -2135,72 +2231,6 @@
         this.cakeMainGroup.add(this.candlesMainGroup);
         this.candlesSliceGroup = new THREE.Group();
         this.cakeSliceGroup.add(this.candlesSliceGroup);
-
-        // Flat piped-frosting "Happy Birthday [Name]" written directly on top of Tier 2's chocolate glaze
-        this._initCakeTopInscription(0.60, mainStart, mainArc);
-      }
-
-      /** Builds a flat piped-icing greeting directly on Tier 2's top surface (split cleanly for cake slicing) */
-      _initCakeTopInscription(icingRadius, mainStart, mainArc) {
-        const icingTex = createCakeTopInscriptionTexture(this.birthdayName);
-        this.cakeInscriptionMat = new THREE.MeshStandardMaterial({
-          map: icingTex,
-          transparent: true,
-          roughness: 0.34,
-          metalness: 0.02,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -2,
-          polygonOffsetUnits: -2
-        });
-
-        const buildIcingSectorGeo = (radius, thetaStart, thetaLength, segments) => {
-          const positions = [];
-          const normals = [];
-          const uvs = [];
-          for (let i = 0; i < segments; i++) {
-            const a1 = thetaStart + (i / segments) * thetaLength;
-            const a2 = thetaStart + ((i + 1) / segments) * thetaLength;
-            const x1 = Math.sin(a1) * radius;
-            const z1 = Math.cos(a1) * radius;
-            const x2 = Math.sin(a2) * radius;
-            const z2 = Math.cos(a2) * radius;
-
-            // Center, p(a1), p(a2) -> front face points strictly along +Y
-            positions.push(0, 0, 0, x1, 0, z1, x2, 0, z2);
-            normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
-            uvs.push(
-              0.5, 0.5,
-              0.5 + x1 / (2 * radius), 0.5 - z1 / (2 * radius),
-              0.5 + x2 / (2 * radius), 0.5 - z2 / (2 * radius)
-            );
-          }
-          const geo = new THREE.BufferGeometry();
-          geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-          geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-          geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-          return geo;
-        };
-
-        const icingY = this.TIER2_TOP_Y + 0.0395;
-
-        const mainIcing = new THREE.Mesh(
-          buildIcingSectorGeo(icingRadius, mainStart, mainArc, 44),
-          this.cakeInscriptionMat
-        );
-        mainIcing.position.y = icingY;
-        mainIcing.receiveShadow = true;
-        mainIcing.userData = { type: 'cake', label: '🎂 Click to focus Cake or use 🔪 Knife to slice!' };
-        this.cakeMainGroup.add(mainIcing);
-
-        const sliceIcing = new THREE.Mesh(
-          buildIcingSectorGeo(icingRadius, this.SLICE_START, this.SLICE_ARC, 12),
-          this.cakeInscriptionMat
-        );
-        sliceIcing.position.y = icingY;
-        sliceIcing.receiveShadow = true;
-        sliceIcing.userData = { type: 'cake', label: '🎂 Click to focus Cake or use 🔪 Knife to slice!' };
-        this.cakeSliceGroup.add(sliceIcing);
       }
 
       /** Small porcelain dessert plate + fork beside the cake stand to receive the cut slice */
@@ -3101,6 +3131,20 @@
         this.scene.add(supportPost);
 
         this.pinataTex = createPinataStripeTexture();
+        this.hangNewPinata(true);
+      }
+
+      hangNewPinata(silent = false) {
+        // Remove previous piñata assembly if present
+        if (this.pinata && this.pinata.pivotGroup) {
+          this.scene.remove(this.pinata.pivotGroup);
+        }
+
+        // Clean old scattered candies and scraps
+        this.candies.forEach(c => this.scene.remove(c.mesh));
+        this.candies = [];
+        this.pinataScraps.forEach(s => this.scene.remove(s.mesh));
+        this.pinataScraps = [];
 
         const pivotGroup = new THREE.Group();
         pivotGroup.position.copy(this.pinataPivotPos);
@@ -3179,6 +3223,11 @@
           m.userData = { type: 'pinata', label: '🪅 Whack Piñata! (5 hits left)' };
         });
         this.pinata.hitMeshes = hitMeshes;
+
+        if (!silent) {
+          this.sound.playMatchLight();
+          this.showToast('🪅 Fresh Piñata Hung!', 'Click it 5 times to burst it open for candies & coins!');
+        }
       }
 
       whackPinata(hitWorldPoint) {
@@ -3501,7 +3550,7 @@
           this.birthdayName
             ? `✨ Make a Wish, ${this.birthdayName}! ✨`
             : '✨ Happy Birthday! Make a Wish! ✨',
-          'All candles blown out — fireworks & confetti time!',
+          'May your birthday wish come true! 💖',
           5200
         );
 
@@ -3512,9 +3561,12 @@
 
         // Launch a grand volley of fireworks in the sky!
         for (let i = 0; i < 6; i++) {
-          setTimeout(() => {
-            this.launchFirework((i - 2.5) * 3.2, -10 - Math.random() * 5);
+          const timerId = setTimeout(() => {
+            if (!document.hidden && !this.expired) {
+              this.launchFirework((i - 2.5) * 3.2, -10 - Math.random() * 5);
+            }
           }, i * 360);
+          this.celebrationTimers.push(timerId);
         }
       }
 
@@ -3595,7 +3647,7 @@
        * ------------------------------------------------------------------- */
       focusCamera(preset) {
         const views = {
-          overview: { pos: new THREE.Vector3(0.4, 5.4, 10.6), target: new THREE.Vector3(0, 3.0, 0) },
+          overview: { pos: new THREE.Vector3(0.0, 4.9, 6.95), target: new THREE.Vector3(0, 3.0, -0.3) },
           cake: { pos: new THREE.Vector3(0.3, 4.9, 4.3), target: new THREE.Vector3(0, 3.65, 0) },
           gifts: { pos: new THREE.Vector3(-4.2, 4.3, 4.4), target: new THREE.Vector3(-1.3, 2.2, 0.2) },
           pinata: { pos: new THREE.Vector3(2.4, 4.5, 4.4), target: new THREE.Vector3(4.4, 3.8, -1.1) }
@@ -3723,6 +3775,21 @@
         document.getElementById('btn-slice').addEventListener('click', () => this.toggleCutSlice());
         document.getElementById('btn-cancel-knife').addEventListener('click', () => this.exitKnifeMode());
         document.getElementById('btn-balloons').addEventListener('click', () => this.releaseBalloonsCluster());
+        document.getElementById('btn-new-pinata').addEventListener('click', () => this.hangNewPinata());
+
+        // Turn off every music & audio effect on tab switch, app switch, blur, or page back/leave
+        const silenceAllAudio = () => this.stopAllAudioAndMusic();
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) silenceAllAudio();
+        });
+        window.addEventListener('blur', silenceAllAudio);
+        window.addEventListener('pagehide', silenceAllAudio);
+        window.addEventListener('beforeunload', silenceAllAudio);
+        window.addEventListener('unload', silenceAllAudio);
+        window.addEventListener('popstate', silenceAllAudio);
+        window.addEventListener('pageshow', e => {
+          if (e.persisted) silenceAllAudio();
+        });
       }
 
       _bindPointerEvents() {
@@ -3940,20 +4007,25 @@
         });
       }
 
-      _dismissHint() {
+      _dismissHint(immediate = false) {
+        const h = document.getElementById('hint-pill');
+        if (immediate && h) {
+          h.style.display = 'none';
+        }
         if (this.hasInteracted) return;
         this.hasInteracted = true;
-        const h = document.getElementById('hint-pill');
         if (h) h.style.opacity = '0';
       }
 
       showToast(title, subtitle = '', duration = 3200) {
-        this._dismissHint();
+        this._dismissHint(true);
+        this._syncResponsiveDockAndHud();
         const banner = document.getElementById('toast-banner');
         const t = document.getElementById('toast-title');
         const s = document.getElementById('toast-subtitle');
         t.textContent = title;
         s.textContent = subtitle;
+        s.style.display = subtitle ? '' : 'none';
         banner.classList.remove('hidden', 'toast-visible');
         void banner.offsetWidth; // trigger reflow for replayable pop animation
         banner.classList.add('toast-visible');
@@ -4615,12 +4687,18 @@
     /* =====================================================================
      * 4. BOOTSTRAP ON WINDOW LOAD
      * ===================================================================== */
-    window.onload = function () {
+    window.onload = async function () {
       try {
         const linkConfig = parseBirthdayLinkConfig();
         if (linkConfig.isExpired) {
           showExpiredScreen(linkConfig);
           return;
+        }
+        if (document.fonts && typeof document.fonts.load === 'function') {
+          await Promise.race([
+            document.fonts.load('700 68px Fredoka'),
+            new Promise(resolve => setTimeout(resolve, 400))
+          ]).catch(() => {});
         }
         const app = new BirthdayPlayground(linkConfig);
         app.animate();
