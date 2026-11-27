@@ -667,6 +667,8 @@
         this.musicPlaying = false;
         this.musicTimer = null;
         this.musicStep = 0;
+        this.musicLoopsRemaining = null;
+        this.onMusicEnded = null;
         this.suspendedByBackground = false;
 
         // Wind noise node references for smooth continuous blowing
@@ -725,6 +727,8 @@
       /** Immediately stops all music, wind noise, and suspends Web Audio when leaving or switching tabs */
       stopAllAudio() {
         this.musicPlaying = false;
+        this.musicLoopsRemaining = null;
+        this.onMusicEnded = null;
         if (this.musicTimer) {
           clearTimeout(this.musicTimer);
           this.musicTimer = null;
@@ -836,31 +840,68 @@
         osc2.stop(now + 0.35);
       }
 
-      toggleMusic() {
-        this.ensureContext();
-        this.musicPlaying = !this.musicPlaying;
-        if (this.musicPlaying) {
-          this.musicStep = 0;
-          this._scheduleNextMelodyNote();
-        } else if (this.musicTimer) {
+      startMusic(loops = null, onEnded = null) {
+        const ctx = this.ensureContext();
+        if (!ctx) return false;
+        if (this.musicTimer) {
           clearTimeout(this.musicTimer);
           this.musicTimer = null;
         }
-        return this.musicPlaying;
+        this.musicPlaying = true;
+        this.musicStep = 0;
+        this.musicLoopsRemaining = loops;
+        this.onMusicEnded = onEnded;
+        this._scheduleNextMelodyNote();
+        return true;
+      }
+
+      stopMusic() {
+        this.musicPlaying = false;
+        this.musicLoopsRemaining = null;
+        this.onMusicEnded = null;
+        if (this.musicTimer) {
+          clearTimeout(this.musicTimer);
+          this.musicTimer = null;
+        }
+      }
+
+      toggleMusic() {
+        if (this.musicPlaying) {
+          this.stopMusic();
+          return false;
+        }
+        return this.startMusic(null, null);
       }
 
       _scheduleNextMelodyNote() {
         if (!this.musicPlaying) return;
         const beatMs = 430;
-        const note = this.melody[this.musicStep];
+        const step = this.musicStep;
+        const note = this.melody[step];
+        const isLastNote = step === this.melody.length - 1;
+
         this._playBellNote(note.f, (note.d * beatMs) / 1000, 0.20);
         // Gentle warm bass harmony on downbeats
-        if (this.musicStep === 2 || this.musicStep === 14) this._playBellNote(261.63, 0.9, 0.08);
-        if (this.musicStep === 5 || this.musicStep === 8) this._playBellNote(196.00, 0.9, 0.08);
-        if (this.musicStep === 11 || this.musicStep === 24) this._playBellNote(261.63, 1.1, 0.09);
-        if (this.musicStep === 18) this._playBellNote(174.61, 1.0, 0.08);
+        if (step === 2 || step === 14) this._playBellNote(261.63, 0.9, 0.08);
+        if (step === 5 || step === 8) this._playBellNote(196.00, 0.9, 0.08);
+        if (step === 11 || step === 24) this._playBellNote(261.63, 1.1, 0.09);
+        if (step === 18) this._playBellNote(174.61, 1.0, 0.08);
 
-        this.musicStep = (this.musicStep + 1) % this.melody.length;
+        this.musicStep = (step + 1) % this.melody.length;
+
+        if (isLastNote && this.musicLoopsRemaining !== null) {
+          this.musicLoopsRemaining -= 1;
+          if (this.musicLoopsRemaining <= 0) {
+            const endedCallback = this.onMusicEnded;
+            const ringOutMs = Math.round(note.d * beatMs * 1.45);
+            this.musicTimer = setTimeout(() => {
+              this.stopMusic();
+              if (typeof endedCallback === 'function') endedCallback();
+            }, ringOutMs);
+            return;
+          }
+        }
+
         const delay = note.d * beatMs + (this.musicStep === 0 ? 700 : 0);
         this.musicTimer = setTimeout(() => this._scheduleNextMelodyNote(), delay);
       }
@@ -1543,10 +1584,7 @@
         const blowBtn = document.getElementById('btn-blow');
         if (blowBtn) blowBtn.classList.remove('blowing');
 
-        const musicBtn = document.getElementById('music-toggle');
-        if (musicBtn) musicBtn.classList.remove('active-pill');
-        const musicIcon = document.getElementById('music-icon');
-        if (musicIcon) musicIcon.textContent = '🎵';
+        this._updateMusicButtonUI(false);
 
         if (this.micActive) {
           this._stopMicBlow();
@@ -1555,6 +1593,13 @@
           const meterBar = document.getElementById('mic-meter-bar');
           if (meterBar) meterBar.classList.add('hidden');
         }
+      }
+
+      _updateMusicButtonUI(playing) {
+        const musicBtn = document.getElementById('music-toggle');
+        if (musicBtn) musicBtn.classList.toggle('active-pill', Boolean(playing));
+        const musicIcon = document.getElementById('music-icon');
+        if (musicIcon) musicIcon.textContent = playing ? '🎶' : '🎵';
       }
 
       handleLinkExpired() {
@@ -2716,6 +2761,14 @@
 
       /** Relights every candle smoothly with a soft match strike */
       relightCandles() {
+        if (this.celebrationTimers && this.celebrationTimers.length > 0) {
+          this.celebrationTimers.forEach(id => clearTimeout(id));
+          this.celebrationTimers = [];
+        }
+        if (this.sound.musicPlaying && this.sound.musicLoopsRemaining !== null) {
+          this.sound.stopMusic();
+          this._updateMusicButtonUI(false);
+        }
         this.sound.playMatchLight();
         this.allBlownCelebrated = false;
         this.candles.forEach(c => {
@@ -3568,6 +3621,18 @@
           }, i * 360);
           this.celebrationTimers.push(timerId);
         }
+
+        // Seamless transition from the celebration fanfare into 1 full verse of "Happy Birthday",
+        // then turn the music off automatically once the final note finishes ringing out
+        if (!this.sound.musicPlaying) {
+          const musicStartTimer = setTimeout(() => {
+            if (!document.hidden && !this.expired && !this.sound.musicPlaying && this.allBlownCelebrated) {
+              const started = this.sound.startMusic(1, () => this._updateMusicButtonUI(false));
+              if (started) this._updateMusicButtonUI(true);
+            }
+          }, 1350);
+          this.celebrationTimers.push(musicStartTimer);
+        }
       }
 
       /* -------------------------------------------------------------------
@@ -3719,8 +3784,7 @@
         const musicBtn = document.getElementById('music-toggle');
         musicBtn.addEventListener('click', () => {
           const playing = this.sound.toggleMusic();
-          musicBtn.classList.toggle('active-pill', playing);
-          document.getElementById('music-icon').textContent = playing ? '🎶' : '🎵';
+          this._updateMusicButtonUI(playing);
         });
 
         // Global Mute Toggle
