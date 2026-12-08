@@ -380,6 +380,30 @@
       line-height: 1.25;
     }
 
+    #volume-guide-pill {
+      transition: opacity 0.25s ease, transform 0.25s ease, background-color 0.2s ease;
+      touch-action: manipulation;
+    }
+
+    #volume-guide-pill:hover {
+      background: rgba(28, 24, 54, 0.76);
+    }
+
+    .volume-dismiss-btn {
+      width: 1.15rem;
+      height: 1.15rem;
+      font-size: 0.62rem;
+      line-height: 1;
+      color: rgba(255, 255, 255, 0.72);
+      background: rgba(255, 255, 255, 0.12);
+      transition: background-color 0.16s ease, color 0.16s ease;
+    }
+
+    .volume-dismiss-btn:hover {
+      background: rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+    }
+
     /* 3D Minimal Sculpted Guided Hand (matched to the warm candlelight twilight playground) */
     @keyframes minimalHandTap {
       0%, 100% { transform: translate3d(5px, 10px, 0) scale(1.03) rotate(3deg); }
@@ -539,6 +563,17 @@
       <!-- Compact Celebration Guide Pill -->
       <div id="hand-guide-coach" class="guide-pill hidden glass-panel pointer-events-none rounded-full px-3 py-1 flex items-center justify-center font-semibold border border-amber-300/40 text-center">
         <span id="coach-step-text">🎤 Tap Mic Blow to blow out the candles!</span>
+      </div>
+    </div>
+
+    <!-- Volume Guide Row (visible on open so user can turn up volume for the best experience) -->
+    <div id="volume-guide-row" class="flex justify-center">
+      <div id="volume-guide-pill" class="guide-pill glass-panel pointer-events-auto rounded-full px-3 py-1 flex items-center justify-center gap-1.5 font-semibold border border-amber-300/40 text-center">
+        <button id="btn-volume-test" type="button" class="flex items-center gap-1.5" title="Tap to test sound volume">
+          <span>🔊</span>
+          <span id="volume-guide-text">Turn up your volume for a better experience · Tap to test</span>
+        </button>
+        <button id="btn-volume-dismiss" type="button" class="volume-dismiss-btn rounded-full flex items-center justify-center shrink-0" title="Dismiss volume guide" aria-label="Dismiss volume guide">✕</button>
       </div>
     </div>
   </header>
@@ -988,7 +1023,14 @@
         this.musicStep = 0;
         this.musicLoopsRemaining = null;
         this.onMusicEnded = null;
+        this.musicWithWish = false;
+        this.musicWishName = '';
+        this.speechUnlocked = false;
+        this.preferredVoice = null;
+        this.activeUtterance = null;
         this.suspendedByBackground = false;
+
+        this._initSpeechVoices();
 
         // Wind noise node references for smooth continuous blowing
         this.windGain = null;
@@ -1011,6 +1053,109 @@
         ];
       }
 
+      /** Preloads and selects the warmest natural English voice for birthday wishes */
+      _initSpeechVoices() {
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+        try {
+          this._pickPreferredVoice();
+          if (typeof window.speechSynthesis.addEventListener === 'function') {
+            window.speechSynthesis.addEventListener('voiceschanged', () => this._pickPreferredVoice());
+          } else {
+            window.speechSynthesis.onvoiceschanged = () => this._pickPreferredVoice();
+          }
+        } catch (e) {}
+      }
+
+      _pickPreferredVoice() {
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+        try {
+          const voices = window.speechSynthesis.getVoices() || [];
+          if (!voices.length) return this.preferredVoice;
+          const enVoices = voices.filter(v => /^en\b/i.test(v.lang || ''));
+          const pool = enVoices.length ? enVoices : voices;
+          const preferredPatterns = [
+            /Google US English/i,
+            /Google UK English Female/i,
+            /Samantha|Karen|Moira|Tessa/i,
+            /Jenny|Aria|Ava|Emma|Sonia|Libby/i,
+            /Natural|Enhanced|Premium|Siri/i,
+            /en[-_]US/i
+          ];
+          for (let i = 0; i < preferredPatterns.length; i++) {
+            const match = pool.find(v => preferredPatterns[i].test(v.name || '') || preferredPatterns[i].test(v.lang || ''));
+            if (match) {
+              this.preferredVoice = match;
+              return match;
+            }
+          }
+          this.preferredVoice = pool[0] || null;
+          return this.preferredVoice;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      /** Unlocks Web Speech API inside a trusted user gesture (required on iOS/mobile browsers) */
+      unlockSpeech() {
+        if (this.speechUnlocked || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+        try {
+          this._pickPreferredVoice();
+          if (!window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
+            const silentUtter = new SpeechSynthesisUtterance('');
+            silentUtter.volume = 0;
+            silentUtter.rate = 2;
+            window.speechSynthesis.speak(silentUtter);
+          }
+          this.speechUnlocked = true;
+        } catch (e) {}
+      }
+
+      /** Immediately stops any spoken birthday wish */
+      stopSpeech() {
+        this.activeUtterance = null;
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+        try {
+          if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+            window.speechSynthesis.cancel();
+          }
+        } catch (e) {}
+      }
+
+      /** Speaks a warm birthday wish phrase synchronized with the music box melody */
+      _speakWishPhrase(text, isFirstPhrase = false) {
+        if (!text || document.hidden || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+        try {
+          const synth = window.speechSynthesis;
+          if (isFirstPhrase && (synth.speaking || synth.pending)) {
+            synth.cancel();
+          }
+          if (synth.paused) {
+            synth.resume();
+          }
+          const utter = new SpeechSynthesisUtterance(text);
+          const voice = this.preferredVoice || this._pickPreferredVoice();
+          if (voice) {
+            utter.voice = voice;
+            utter.lang = voice.lang || 'en-US';
+          } else {
+            utter.lang = 'en-US';
+          }
+          // Slightly adapt rate for longer names so each line fits comfortably inside its musical phrase
+          const extraLen = Math.max(0, text.length - 26);
+          utter.rate = Math.min(1.12, 0.93 + extraLen * 0.008);
+          utter.pitch = 1.08;
+          utter.volume = 1.0;
+          utter.onend = () => {
+            if (this.activeUtterance === utter) this.activeUtterance = null;
+          };
+          utter.onerror = () => {
+            if (this.activeUtterance === utter) this.activeUtterance = null;
+          };
+          this.activeUtterance = utter;
+          synth.speak(utter);
+        } catch (e) {}
+      }
+
       /** Lazily initializes or resumes AudioContext after user gesture */
       ensureContext(force = false) {
         try {
@@ -1020,8 +1165,21 @@
             if (!AudioCtx) return null;
             this.ctx = new AudioCtx();
             this.masterGain = this.ctx.createGain();
-            this.masterGain.gain.value = 0.75;
-            this.masterGain.connect(this.ctx.destination);
+            this.masterGain.gain.value = 0.78;
+
+            // Gentle transparent peak limiter prevents clipping when fireworks & music overlap
+            if (typeof this.ctx.createDynamicsCompressor === 'function') {
+              this.limiter = this.ctx.createDynamicsCompressor();
+              this.limiter.threshold.value = -3;
+              this.limiter.knee.value = 10;
+              this.limiter.ratio.value = 4;
+              this.limiter.attack.value = 0.005;
+              this.limiter.release.value = 0.16;
+              this.masterGain.connect(this.limiter);
+              this.limiter.connect(this.ctx.destination);
+            } else {
+              this.masterGain.connect(this.ctx.destination);
+            }
             this._setupWindNode();
           }
           if (this.suspendedByBackground) {
@@ -1029,7 +1187,7 @@
             if (this.masterGain) {
               const now = this.ctx.currentTime;
               this.masterGain.gain.cancelScheduledValues(now);
-              this.masterGain.gain.setValueAtTime(0.75, now);
+              this.masterGain.gain.setValueAtTime(0.78, now);
             }
           }
           if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
@@ -1047,6 +1205,9 @@
         this.musicPlaying = false;
         this.musicLoopsRemaining = null;
         this.onMusicEnded = null;
+        this.musicWithWish = false;
+        this.musicWishName = '';
+        this.stopSpeech();
         if (this.musicTimer) {
           clearTimeout(this.musicTimer);
           this.musicTimer = null;
@@ -1149,25 +1310,33 @@
         osc2.stop(now + 0.35);
       }
 
-      startMusic(loops = null, onEnded = null) {
+      startMusic(loops = null, onEnded = null, options = null) {
         const ctx = this.ensureContext();
         if (!ctx) return false;
         if (this.musicTimer) {
           clearTimeout(this.musicTimer);
           this.musicTimer = null;
         }
+        this.stopSpeech();
         this.musicPlaying = true;
         this.musicStep = 0;
         this.musicLoopsRemaining = loops;
         this.onMusicEnded = onEnded;
+        this.musicWithWish = Boolean(options && options.wishWithName);
+        this.musicWishName = (options && typeof options.name === 'string') ? options.name.trim() : '';
         this._scheduleNextMelodyNote();
         return true;
       }
 
-      stopMusic() {
+      stopMusic(preserveSpeech = false) {
         this.musicPlaying = false;
         this.musicLoopsRemaining = null;
         this.onMusicEnded = null;
+        this.musicWithWish = false;
+        this.musicWishName = '';
+        if (!preserveSpeech) {
+          this.stopSpeech();
+        }
         if (this.musicTimer) {
           clearTimeout(this.musicTimer);
           this.musicTimer = null;
@@ -1189,12 +1358,32 @@
         const note = this.melody[step];
         const isLastNote = step === this.melody.length - 1;
 
-        this._playBellNote(note.f, (note.d * beatMs) / 1000, 0.20);
+        // Speak synced birthday wish phrases (including the recipient's name) with the post-blow celebration song
+        const speakActive = this.musicWithWish && typeof window !== 'undefined' && 'speechSynthesis' in window;
+        if (speakActive) {
+          const nm = this.musicWishName;
+          if (step === 0) {
+            this._speakWishPhrase('Happy birthday to you!', true);
+          } else if (step === 6) {
+            this._speakWishPhrase('Happy birthday to you!');
+          } else if (step === 12) {
+            this._speakWishPhrase(nm ? `Happy birthday, dear ${nm}!` : 'Wishing you a very happy birthday!');
+          } else if (step === 19) {
+            this._speakWishPhrase(nm ? `Happy birthday to you, ${nm}!` : 'Happy birthday to you!');
+          }
+        }
+
+        // Steady, softly balanced music-box level underneath the spoken birthday wish (no volume pumping)
+        const melodyVol = speakActive ? 0.15 : 0.20;
+        const bassVol = speakActive ? 0.06 : 0.08;
+        const endBassVol = speakActive ? 0.07 : 0.09;
+
+        this._playBellNote(note.f, (note.d * beatMs) / 1000, melodyVol);
         // Gentle warm bass harmony on downbeats
-        if (step === 2 || step === 14) this._playBellNote(261.63, 0.9, 0.08);
-        if (step === 5 || step === 8) this._playBellNote(196.00, 0.9, 0.08);
-        if (step === 11 || step === 24) this._playBellNote(261.63, 1.1, 0.09);
-        if (step === 18) this._playBellNote(174.61, 1.0, 0.08);
+        if (step === 2 || step === 14) this._playBellNote(261.63, 0.9, bassVol);
+        if (step === 5 || step === 8) this._playBellNote(196.00, 0.9, bassVol);
+        if (step === 11 || step === 24) this._playBellNote(261.63, 1.1, endBassVol);
+        if (step === 18) this._playBellNote(174.61, 1.0, bassVol);
 
         this.musicStep = (step + 1) % this.melody.length;
 
@@ -1204,7 +1393,7 @@
             const endedCallback = this.onMusicEnded;
             const ringOutMs = Math.round(note.d * beatMs * 1.45);
             this.musicTimer = setTimeout(() => {
-              this.stopMusic();
+              this.stopMusic(true);
               if (typeof endedCallback === 'function') endedCallback();
             }, ringOutMs);
             return;
@@ -1493,6 +1682,15 @@
           crack.start(t);
           crack.stop(t + 0.035);
         }
+      }
+
+      /** Warm 3-note sound check chime for the Volume Guide */
+      playVolumeTestChime() {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        this._playBellNote(523.25, 0.35, 0.22, 0.0);
+        this._playBellNote(659.25, 0.38, 0.22, 0.11);
+        this._playBellNote(783.99, 0.55, 0.24, 0.22);
       }
 
       /** Grand Celebration Fanfare when all candles are blown out */
@@ -1784,6 +1982,9 @@
         this.micRequesting = false;
         this.ignoreBlurUntil = 0;
         this.micBlowLevel = 0;
+        this.micCtx = null;
+        this.volumeGuideDismissed = false;
+        this.volumeGuideTimer = null;
         this.windStrength = 0;
         this.allBlownCelebrated = false;
         this.sliceCut = false;
@@ -1980,11 +2181,7 @@
         this._updateMusicButtonUI(false);
 
         if (this.micActive) {
-          this._stopMicBlow();
-          const micBtn = document.getElementById('btn-mic');
-          if (micBtn) micBtn.classList.remove('mic-active');
-          const meterBar = document.getElementById('mic-meter-bar');
-          if (meterBar) meterBar.classList.add('hidden');
+          this.deactivateMicBlow();
         }
       }
 
@@ -2002,6 +2199,10 @@
         if (this.toastTimeout) {
           clearTimeout(this.toastTimeout);
           this.toastTimeout = null;
+        }
+        if (this.volumeGuideTimer) {
+          clearTimeout(this.volumeGuideTimer);
+          this.volumeGuideTimer = null;
         }
         if (this.expirationCheckInterval) {
           clearInterval(this.expirationCheckInterval);
@@ -4064,7 +4265,18 @@
         if (this.allBlownCelebrated) return;
         this.allBlownCelebrated = true;
 
-        this.sound.playCelebrationFanfare();
+        // Automatically turn off the microphone once all candles are blown out so OS exits voice/recording mode
+        const hadMicActive = this.micActive;
+        if (hadMicActive) {
+          this.deactivateMicBlow();
+        }
+        this.windStrength = 0;
+        this.sound.setWindLevel(0);
+        this.dismissVolumeGuide();
+
+        // Advance hand guide step before showing celebration so the old blow coach pill stays hidden
+        this._markHandGuideStepDone('blow', 3400);
+
         this.showToast(
           this.birthdayName
             ? `✨ Happy Birthday, ${this.birthdayName}! ✨`
@@ -4078,29 +4290,51 @@
         this._launchConfettiBurst(new THREE.Vector3(3.2, 2.2, 2.6), 45, 8.8);
         this._launchConfettiBurst(new THREE.Vector3(0, 3.6, -2.8), 40, 7.6);
 
+        // Brief grace delay after closing mic stream so mobile/OS speakers return to clean Hi-Fi media playback
+        const audioLeadMs = hadMicActive ? 320 : 0;
+
+        if (audioLeadMs === 0) {
+          this.sound.playCelebrationFanfare();
+        } else {
+          const fanfareTimer = setTimeout(() => {
+            if (!document.hidden && !this.expired) {
+              this.sound.ensureContext();
+              this.sound.playCelebrationFanfare();
+            }
+          }, audioLeadMs);
+          this.celebrationTimers.push(fanfareTimer);
+        }
+
         // Launch a grand volley of fireworks in the sky!
         for (let i = 0; i < 6; i++) {
           const timerId = setTimeout(() => {
             if (!document.hidden && !this.expired) {
               this.launchFirework((i - 2.5) * 3.2, -10 - Math.random() * 5);
             }
-          }, i * 360);
+          }, audioLeadMs + i * 360);
           this.celebrationTimers.push(timerId);
         }
 
-        // Seamless transition from the celebration fanfare into 1 full verse of "Happy Birthday",
-        // then turn the music off automatically once the final note finishes ringing out
-        if (!this.sound.musicPlaying) {
-          const musicStartTimer = setTimeout(() => {
-            if (!document.hidden && !this.expired && !this.sound.musicPlaying && this.allBlownCelebrated) {
-              const started = this.sound.startMusic(1, () => this._updateMusicButtonUI(false));
-              if (started) this._updateMusicButtonUI(true);
-            }
-          }, 1350);
-          this.celebrationTimers.push(musicStartTimer);
+        // Stop any earlier instrumental loop so the celebration fanfare + personalized birthday wish song plays cleanly
+        if (this.sound.musicPlaying) {
+          this.sound.stopMusic();
+          this._updateMusicButtonUI(false);
         }
 
-        this._markHandGuideStepDone('blow', 3400);
+        // Seamless transition from the celebration fanfare into 1 full verse of "Happy Birthday"
+        // accompanied by a spoken birthday wish with the person's name, then stop automatically
+        const musicStartTimer = setTimeout(() => {
+          if (!document.hidden && !this.expired && !this.sound.musicPlaying && this.allBlownCelebrated) {
+            this.sound.ensureContext();
+            const started = this.sound.startMusic(
+              1,
+              () => this._updateMusicButtonUI(false),
+              { wishWithName: true, name: this.birthdayName }
+            );
+            if (started) this._updateMusicButtonUI(true);
+          }
+        }, audioLeadMs + 1350);
+        this.celebrationTimers.push(musicStartTimer);
       }
 
       /* -------------------------------------------------------------------
@@ -4113,14 +4347,12 @@
         if (this.micRequesting) return;
 
         if (this.micActive) {
-          this._stopMicBlow();
-          btn.classList.remove('mic-active');
-          meterBar.classList.add('hidden');
-          this._syncHandGuideCoachVisibility();
+          this.deactivateMicBlow();
           return;
         }
 
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !AudioCtx) {
           this._switchHandGuideToHoldBlow();
           this.showToast('🎤 Microphone Unavailable', 'Hold the "Hold to Blow" button or Spacebar instead!');
           return;
@@ -4128,46 +4360,67 @@
 
         this.micRequesting = true;
         this.ignoreBlurUntil = Date.now() + 1500;
+        let micCtx = null;
 
         try {
-          const initialCtx = this.sound.ensureContext(true);
-          if (initialCtx && initialCtx.state !== 'running') {
-            initialCtx.resume().catch(() => {});
+          // Warm up the playback AudioContext from this user gesture (kept completely separate from micCtx)
+          const playCtx = this.sound.ensureContext(true);
+          if (playCtx && playCtx.state !== 'running') {
+            playCtx.resume().catch(() => {});
           }
 
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          // Dedicated AudioContext strictly for mic input so playback never enters duplex voice-call ducking
+          micCtx = new AudioCtx();
+          if (micCtx.state !== 'running') {
+            micCtx.resume().catch(() => {});
+          }
+
+          // Disable AEC/AGC/NoiseSuppression to prevent OS audio ducking ("up/down" music) and improve blow sensitivity
+          let stream;
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: {
+                echoCancellation: false,
+                noiseSuppression: false,
+                autoGainControl: false
+              }
+            });
+          } catch (constraintErr) {
+            if (constraintErr && (constraintErr.name === 'OverconstrainedError' || constraintErr.name === 'TypeError')) {
+              stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            } else {
+              throw constraintErr;
+            }
+          }
           this.ignoreBlurUntil = Date.now() + 800;
 
           if (this.expired) {
             stream.getTracks().forEach(t => t.stop());
+            if (micCtx) micCtx.close().catch(() => {});
             return;
           }
 
-          const ctx = this.sound.ensureContext(true) || initialCtx;
-          if (!ctx) {
-            stream.getTracks().forEach(t => t.stop());
-            throw new Error('AudioContext unavailable');
-          }
-          if (ctx.state !== 'running') {
+          if (micCtx.state !== 'running') {
             await Promise.race([
-              ctx.resume().catch(() => {}),
+              micCtx.resume().catch(() => {}),
               new Promise(resolve => setTimeout(resolve, 400))
             ]);
           }
 
-          const source = ctx.createMediaStreamSource(stream);
-          const analyser = ctx.createAnalyser();
+          const source = micCtx.createMediaStreamSource(stream);
+          const analyser = micCtx.createAnalyser();
           analyser.fftSize = 256;
           analyser.smoothingTimeConstant = 0.55;
 
-          // Keep the audio graph actively pulled across all browsers with zero feedback
-          const silentGain = ctx.createGain();
+          // Keep the mic audio graph actively pulled across all browsers with zero speaker output
+          const silentGain = micCtx.createGain();
           silentGain.gain.value = 0;
 
           source.connect(analyser);
           analyser.connect(silentGain);
-          silentGain.connect(ctx.destination);
+          silentGain.connect(micCtx.destination);
 
+          this.micCtx = micCtx;
           this.micStream = stream;
           this.micSource = source;
           this.micAnalyser = analyser;
@@ -4183,12 +4436,30 @@
           this.focusCamera('cake');
           this.showToast('🎤 Mic Blow Active!', 'Blow gently toward your microphone to extinguish the candles!');
         } catch (err) {
+          if (micCtx) {
+            try { micCtx.close().catch(() => {}); } catch (e) {}
+            micCtx = null;
+          }
           this._switchHandGuideToHoldBlow();
           this.showToast('🎤 Mic Not Allowed', 'No worries — hold the "Hold to Blow" button or Spacebar!');
         } finally {
           this.micRequesting = false;
           this.ignoreBlurUntil = Math.max(this.ignoreBlurUntil, Date.now() + 600);
         }
+      }
+
+      deactivateMicBlow() {
+        const wasActive = this.micActive;
+        this._stopMicBlow();
+        const btn = document.getElementById('btn-mic');
+        if (btn) btn.classList.remove('mic-active');
+        const meterBar = document.getElementById('mic-meter-bar');
+        if (meterBar) meterBar.classList.add('hidden');
+        if (wasActive) {
+          this.windStrength = 0;
+          this.sound.setWindLevel(0);
+        }
+        this._syncHandGuideCoachVisibility();
       }
 
       _stopMicBlow() {
@@ -4210,6 +4481,13 @@
           this.micStream.getTracks().forEach(t => t.stop());
           this.micStream = null;
         }
+        if (this.micCtx) {
+          const ctxToClose = this.micCtx;
+          this.micCtx = null;
+          try { ctxToClose.close().catch(() => {}); } catch (e) {}
+        }
+        const fill = document.getElementById('mic-level-fill');
+        if (fill) fill.style.width = '0%';
       }
 
       _sampleMicBlow() {
@@ -4217,8 +4495,8 @@
           this.micBlowLevel = 0;
           return;
         }
-        if (this.sound.ctx && this.sound.ctx.state !== 'running' && !document.hidden) {
-          this.sound.ensureContext();
+        if (this.micCtx && this.micCtx.state !== 'running' && !document.hidden) {
+          this.micCtx.resume().catch(() => {});
         }
         this.micAnalyser.getByteFrequencyData(this.micData);
         // Breath/blow produces rich energy across low-to-mid bins
@@ -4259,6 +4537,15 @@
        * 11. UI & POINTER INTERACTIONS (Hover Tooltips, Drag/Click Separation)
        * ------------------------------------------------------------------- */
       _bindUIEvents() {
+        // Unlock Web Speech synthesis on the first user gesture so post-blow birthday wishes work on mobile/iOS
+        const unlockSpeechOnce = () => {
+          this.sound.unlockSpeech();
+          window.removeEventListener('pointerdown', unlockSpeechOnce, true);
+          window.removeEventListener('keydown', unlockSpeechOnce, true);
+        };
+        window.addEventListener('pointerdown', unlockSpeechOnce, { capture: true, passive: true });
+        window.addEventListener('keydown', unlockSpeechOnce, { capture: true, passive: true });
+
         // Camera Focus Buttons
         document.querySelectorAll('.cam-btn').forEach(btn => {
           btn.addEventListener('click', () => {
@@ -4272,7 +4559,29 @@
         musicBtn.addEventListener('click', () => {
           const playing = this.sound.toggleMusic();
           this._updateMusicButtonUI(playing);
+          if (playing) this.dismissVolumeGuide();
         });
+
+        // Volume Guide Sound Test & Dismiss
+        const volTestBtn = document.getElementById('btn-volume-test');
+        if (volTestBtn) {
+          volTestBtn.addEventListener('click', () => {
+            this.sound.playVolumeTestChime();
+            const volText = document.getElementById('volume-guide-text');
+            if (volText) {
+              volText.textContent = 'Sound check! Increase device volume if too quiet ✨';
+            }
+            if (this.volumeGuideTimer) clearTimeout(this.volumeGuideTimer);
+            this.volumeGuideTimer = setTimeout(() => this.dismissVolumeGuide(), 2400);
+          });
+        }
+        const volDismissBtn = document.getElementById('btn-volume-dismiss');
+        if (volDismissBtn) {
+          volDismissBtn.addEventListener('click', e => {
+            e.stopPropagation();
+            this.dismissVolumeGuide();
+          });
+        }
 
         // Hold-to-Blow Button (Mouse + Touch)
         const blowBtn = document.getElementById('btn-blow');
@@ -4334,6 +4643,9 @@
           } else {
             this.isPaused = false;
             if (this.micActive && !this.expired) {
+              if (this.micCtx && this.micCtx.state !== 'running') {
+                this.micCtx.resume().catch(() => {});
+              }
               this.sound.ensureContext();
             }
             if (!this.expired && !this.contextLost && this.animFrameId === null) {
@@ -4348,6 +4660,9 @@
         });
         window.addEventListener('focus', () => {
           if (this.micActive && !this.expired) {
+            if (this.micCtx && this.micCtx.state !== 'running') {
+              this.micCtx.resume().catch(() => {});
+            }
             this.sound.ensureContext();
           }
         });
@@ -4586,6 +4901,18 @@
         if (h) h.style.opacity = '0';
       }
 
+      dismissVolumeGuide() {
+        if (this.volumeGuideDismissed) return;
+        this.volumeGuideDismissed = true;
+        if (this.volumeGuideTimer) {
+          clearTimeout(this.volumeGuideTimer);
+          this.volumeGuideTimer = null;
+        }
+        const row = document.getElementById('volume-guide-row');
+        if (row) row.classList.add('hidden');
+        this._syncHeaderClearance();
+      }
+
       showToast(title, subtitle = '', duration = 3200) {
         this._dismissHint(true);
         this._syncResponsiveDockAndHud();
@@ -4655,7 +4982,7 @@
       _syncHandGuideCoachVisibility() {
         const coach = document.getElementById('hand-guide-coach');
         if (!coach) return;
-        const hideForOtherBar = this.knifeMode || this.micActive || this.expired;
+        const hideForOtherBar = this.knifeMode || this.micActive || this.expired || Boolean(this.handGuideAdvanceTimer);
         coach.classList.toggle('hidden', !this.handGuideActive || hideForOtherBar);
         this._syncHeaderClearance();
       }
@@ -4744,6 +5071,7 @@
               this.stopHandGuide();
             }
           }, advanceDelayMs);
+          this._syncHandGuideCoachVisibility();
         }
       }
 
@@ -4940,7 +5268,8 @@
         const manualBlow = (this.isBlowingButton || this.isSpaceHeld) ? 1.0 : 0.0;
         const desiredWind = Math.max(manualBlow, this.micBlowLevel);
         this.windStrength += (desiredWind - this.windStrength) * Math.min(1, dt * 8.5);
-        this.sound.setWindLevel(this.windStrength);
+        // Only play synthesized speaker wind noise for manual blowing so real mic never feeds back or ducks music
+        this.sound.setWindLevel(manualBlow > 0 ? this.windStrength : 0);
 
         // Spawn wind streak particles while blowing
         if (this.windStrength > 0.2 && Math.random() < this.windStrength * 0.85) {
