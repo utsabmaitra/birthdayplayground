@@ -266,6 +266,7 @@
     /* Responsive Sizing (preserves exact single-row dock, hint pill & toast card layouts) */
     :root {
       --dock-clearance: 5.5rem;
+      --header-clearance: 6.25rem;
     }
 
     #party-footer {
@@ -340,7 +341,7 @@
 
     /* Toast Card: exact same glass card look, responsive fluid typography & width */
     #toast-banner {
-      bottom: var(--dock-clearance);
+      top: var(--header-clearance);
       width: max-content;
       max-width: min(calc(100vw - 1.5rem), 34rem);
     }
@@ -1011,9 +1012,9 @@
       }
 
       /** Lazily initializes or resumes AudioContext after user gesture */
-      ensureContext() {
+      ensureContext(force = false) {
         try {
-          if (document.hidden) return null;
+          if (document.hidden && !force) return null;
           if (!this.ctx) {
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             if (!AudioCtx) return null;
@@ -1031,8 +1032,8 @@
               this.masterGain.gain.setValueAtTime(0.75, now);
             }
           }
-          if (this.ctx.state === 'suspended') {
-            this.ctx.resume();
+          if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+            this.ctx.resume().catch(() => {});
           }
           return this.ctx;
         } catch (err) {
@@ -1780,6 +1781,8 @@
         this.isBlowingButton = false;
         this.isSpaceHeld = false;
         this.micActive = false;
+        this.micRequesting = false;
+        this.ignoreBlurUntil = 0;
         this.micBlowLevel = 0;
         this.windStrength = 0;
         this.allBlownCelebrated = false;
@@ -2165,6 +2168,8 @@
           }
         }
 
+        this._syncHeaderClearance();
+
         const footer = document.getElementById('party-footer');
         const dock = document.getElementById('party-dock');
         if (!footer || !dock || footer.classList.contains('hidden')) return;
@@ -2185,6 +2190,19 @@
         }
 
         this._cacheDockButtonPositions();
+      }
+
+      /** Keeps the toast positioned cleanly below the header & any active guide pill */
+      _syncHeaderClearance() {
+        const header = document.querySelector('header');
+        if (!header || header.classList.contains('hidden')) return;
+        const hRect = header.getBoundingClientRect();
+        if (hRect.height > 0) {
+          const isShort = window.innerHeight < 500;
+          const gap = isShort ? 8 : (window.innerWidth < 640 ? 12 : 16);
+          const clearance = Math.ceil(Math.max(48, hRect.bottom) + gap);
+          document.documentElement.style.setProperty('--header-clearance', `${clearance}px`);
+        }
       }
 
       /** Caches dock button contact coordinates once per layout change (zero reflows in 60fps loop) */
@@ -4092,6 +4110,8 @@
         const btn = document.getElementById('btn-mic');
         const meterBar = document.getElementById('mic-meter-bar');
 
+        if (this.micRequesting) return;
+
         if (this.micActive) {
           this._stopMicBlow();
           btn.classList.remove('mic-active');
@@ -4106,17 +4126,52 @@
           return;
         }
 
+        this.micRequesting = true;
+        this.ignoreBlurUntil = Date.now() + 1500;
+
         try {
-          const ctx = this.sound.ensureContext();
+          const initialCtx = this.sound.ensureContext(true);
+          if (initialCtx && initialCtx.state !== 'running') {
+            initialCtx.resume().catch(() => {});
+          }
+
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          this.ignoreBlurUntil = Date.now() + 800;
+
+          if (this.expired) {
+            stream.getTracks().forEach(t => t.stop());
+            return;
+          }
+
+          const ctx = this.sound.ensureContext(true) || initialCtx;
+          if (!ctx) {
+            stream.getTracks().forEach(t => t.stop());
+            throw new Error('AudioContext unavailable');
+          }
+          if (ctx.state !== 'running') {
+            await Promise.race([
+              ctx.resume().catch(() => {}),
+              new Promise(resolve => setTimeout(resolve, 400))
+            ]);
+          }
+
           const source = ctx.createMediaStreamSource(stream);
           const analyser = ctx.createAnalyser();
           analyser.fftSize = 256;
           analyser.smoothingTimeConstant = 0.55;
+
+          // Keep the audio graph actively pulled across all browsers with zero feedback
+          const silentGain = ctx.createGain();
+          silentGain.gain.value = 0;
+
           source.connect(analyser);
+          analyser.connect(silentGain);
+          silentGain.connect(ctx.destination);
 
           this.micStream = stream;
+          this.micSource = source;
           this.micAnalyser = analyser;
+          this.micSilentGain = silentGain;
           this.micData = new Uint8Array(analyser.frequencyBinCount);
           this.micActive = true;
           this.micGuideFallback = false;
@@ -4130,23 +4185,40 @@
         } catch (err) {
           this._switchHandGuideToHoldBlow();
           this.showToast('🎤 Mic Not Allowed', 'No worries — hold the "Hold to Blow" button or Spacebar!');
+        } finally {
+          this.micRequesting = false;
+          this.ignoreBlurUntil = Math.max(this.ignoreBlurUntil, Date.now() + 600);
         }
       }
 
       _stopMicBlow() {
         this.micActive = false;
         this.micBlowLevel = 0;
+        if (this.micSource) {
+          try { this.micSource.disconnect(); } catch (e) {}
+          this.micSource = null;
+        }
+        if (this.micAnalyser) {
+          try { this.micAnalyser.disconnect(); } catch (e) {}
+          this.micAnalyser = null;
+        }
+        if (this.micSilentGain) {
+          try { this.micSilentGain.disconnect(); } catch (e) {}
+          this.micSilentGain = null;
+        }
         if (this.micStream) {
           this.micStream.getTracks().forEach(t => t.stop());
           this.micStream = null;
         }
-        this.micAnalyser = null;
       }
 
       _sampleMicBlow() {
         if (!this.micActive || !this.micAnalyser) {
           this.micBlowLevel = 0;
           return;
+        }
+        if (this.sound.ctx && this.sound.ctx.state !== 'running' && !document.hidden) {
+          this.sound.ensureContext();
         }
         this.micAnalyser.getByteFrequencyData(this.micData);
         // Breath/blow produces rich energy across low-to-mid bins
@@ -4261,13 +4333,24 @@
             silenceAllAudio();
           } else {
             this.isPaused = false;
+            if (this.micActive && !this.expired) {
+              this.sound.ensureContext();
+            }
             if (!this.expired && !this.contextLost && this.animFrameId === null) {
               this.clock.getDelta();
               this.animate();
             }
           }
         });
-        window.addEventListener('blur', silenceAllAudio);
+        window.addEventListener('blur', () => {
+          if (this.micRequesting || Date.now() < this.ignoreBlurUntil) return;
+          silenceAllAudio();
+        });
+        window.addEventListener('focus', () => {
+          if (this.micActive && !this.expired) {
+            this.sound.ensureContext();
+          }
+        });
         window.addEventListener('pagehide', silenceAllAudio);
         window.addEventListener('beforeunload', silenceAllAudio);
         window.addEventListener('unload', silenceAllAudio);
@@ -4574,6 +4657,7 @@
         if (!coach) return;
         const hideForOtherBar = this.knifeMode || this.micActive || this.expired;
         coach.classList.toggle('hidden', !this.handGuideActive || hideForOtherBar);
+        this._syncHeaderClearance();
       }
 
       startHandGuide(stepIndex = 0, shouldFocusCamera = true) {
@@ -4634,9 +4718,7 @@
             const finishTimer = setTimeout(() => {
               if (!this.expired) {
                 this.showToast(
-                  this.birthdayName
-                    ? `🏆 Happy Birthday, ${this.birthdayName}! 🏆`
-                    : '🏆 Celebration Complete! 🏆',
+                  '🏆 Celebration Complete! 🏆',
                   'You tried every birthday activity — keep enjoying the party!',
                   4500
                 );
