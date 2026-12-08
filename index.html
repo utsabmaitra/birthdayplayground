@@ -2,7 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#131126" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Birthday 3D" />
+  <meta name="application-name" content="3D Birthday Playground" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23131126'/%3E%3Ccircle cx='64' cy='34' r='9' fill='%23ffd166'/%3E%3Crect x='60' y='41' width='8' height='20' rx='3' fill='%2338bdf8'/%3E%3Crect x='34' y='58' width='60' height='22' rx='8' fill='%23fff5e4'/%3E%3Crect x='24' y='76' width='80' height='28' rx='10' fill='%23ff6b9d'/%3E%3Crect x='20' y='100' width='88' height='8' rx='4' fill='%23f4c44e'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23131126'/%3E%3Ccircle cx='64' cy='34' r='9' fill='%23ffd166'/%3E%3Crect x='60' y='41' width='8' height='20' rx='3' fill='%2338bdf8'/%3E%3Crect x='34' y='58' width='60' height='22' rx='8' fill='%23fff5e4'/%3E%3Crect x='24' y='76' width='80' height='28' rx='10' fill='%23ff6b9d'/%3E%3Crect x='20' y='100' width='88' height='8' rx='4' fill='%23f4c44e'/%3E%3C/svg%3E" />
   <title>3D Interactive Birthday Playground</title>
 
   <!-- Preconnect to font & 3D library CDNs for faster mobile startup -->
@@ -28,12 +37,16 @@
       padding: 0;
       width: 100%;
       height: 100%;
+      height: 100vh;
       height: 100dvh;
       overflow: hidden;
+      overscroll-behavior: none;
+      -webkit-text-size-adjust: 100%;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       background: #131126;
       user-select: none;
       -webkit-user-select: none;
+      -webkit-touch-callout: none;
     }
 
     button {
@@ -54,7 +67,7 @@
 
     /* Static Utility Classes (zero runtime CSS compilation overhead) */
     .fixed { position: fixed; }
-    .inset-0 { inset: 0; }
+    .inset-0 { top: 0; right: 0; bottom: 0; left: 0; inset: 0; }
     .top-2\.5 { top: 0.625rem; }
     .left-2 { left: 0.5rem; }
     .right-2 { right: 0.5rem; }
@@ -157,9 +170,14 @@
 
     #canvas-container {
       position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
       inset: 0;
       width: 100%;
       height: 100%;
+      height: 100vh;
       height: 100dvh;
       touch-action: none;
     }
@@ -184,6 +202,12 @@
         background: rgba(18, 16, 36, 0.78);
         backdrop-filter: blur(6px);
         -webkit-backdrop-filter: blur(6px);
+      }
+    }
+
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      .glass-panel {
+        background: rgba(18, 16, 36, 0.86);
       }
     }
 
@@ -270,8 +294,16 @@
       --header-clearance: 6.25rem;
     }
 
+    header {
+      top: max(0.625rem, env(safe-area-inset-top, 0px));
+      padding-left: env(safe-area-inset-left, 0px);
+      padding-right: env(safe-area-inset-right, 0px);
+    }
+
     #party-footer {
       bottom: max(0.65rem, env(safe-area-inset-bottom, 0px));
+      padding-left: env(safe-area-inset-left, 0px);
+      padding-right: env(safe-area-inset-right, 0px);
     }
 
     #party-dock {
@@ -807,8 +839,6 @@
      *   createBirthdayLink({ name: 'Sarah', expiresIn: '24h' })
      *   createBirthdayLink({ name: 'Sarah', expiresIn: '24h', encode: true })
      * ===================================================================== */
-    const DEFAULT_BIRTHDAY_NAME = '';
-
     function parseDurationToMs(str) {
       if (!str || typeof str !== 'string') return null;
       const m = str.trim().match(/^(\d+(?:\.\d+)?)\s*([smhd])$/i);
@@ -876,9 +906,8 @@
     }
 
     function sanitizeBirthdayName(rawName) {
-      if (!rawName || typeof rawName !== 'string') return DEFAULT_BIRTHDAY_NAME;
-      const cleaned = rawName.replace(/\s+/g, ' ').trim().slice(0, 40);
-      return cleaned || DEFAULT_BIRTHDAY_NAME;
+      if (!rawName || typeof rawName !== 'string') return '';
+      return rawName.replace(/\s+/g, ' ').trim().slice(0, 40);
     }
 
     function parseBirthdayLinkConfig() {
@@ -886,15 +915,21 @@
       if (!queryStr && window.location.hash && window.location.hash.includes('=')) {
         queryStr = '?' + window.location.hash.slice(1);
       }
-      const params = new URLSearchParams(queryStr);
+      const getParam = key => {
+        if (typeof URLSearchParams === 'function') {
+          return new URLSearchParams(queryStr).get(key) || '';
+        }
+        const m = queryStr.match(new RegExp('[?&]' + key + '=([^&#]*)'));
+        return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
+      };
 
-      let rawName = params.get('name') || params.get('to') || params.get('n') || '';
-      let rawExp = params.get('exp') || params.get('expires') || params.get('until') || '';
-      let rawTtl = params.get('ttl') || params.get('duration') || '';
-      let rawIat = params.get('iat') || params.get('start') || '';
+      let rawName = getParam('name') || getParam('to') || getParam('n') || '';
+      let rawExp = getParam('exp') || getParam('expires') || getParam('until') || '';
+      let rawTtl = getParam('ttl') || getParam('duration') || '';
+      let rawIat = getParam('iat') || getParam('start') || '';
 
       // Support encoded ?data=... or ?link=... token
-      const encodedToken = params.get('data') || params.get('link');
+      const encodedToken = getParam('data') || getParam('link');
       if (encodedToken) {
         const payload = decodeBase64UrlJson(encodedToken);
         if (payload && typeof payload === 'object') {
@@ -979,21 +1014,18 @@
       return qStr ? `${base}?${qStr}` : base;
     };
 
+    function _hideMainHud() {
+      ['header', 'footer', '#hint-pill', '#toast-banner', '#guide-hand'].forEach(sel => {
+        const el = document.querySelector(sel);
+        if (el) el.classList.add('hidden');
+      });
+    }
+
     function showExpiredScreen(linkConfig) {
       const overlay = document.getElementById('expired-overlay');
       const msg = document.getElementById('expired-message');
       const detail = document.getElementById('expired-time-detail');
-      const header = document.querySelector('header');
-      const footer = document.querySelector('footer');
-      const hint = document.getElementById('hint-pill');
-      const toast = document.getElementById('toast-banner');
-      const guideHand = document.getElementById('guide-hand');
-
-      if (header) header.classList.add('hidden');
-      if (footer) footer.classList.add('hidden');
-      if (hint) hint.classList.add('hidden');
-      if (toast) toast.classList.add('hidden');
-      if (guideHand) guideHand.classList.add('hidden');
+      _hideMainHud();
 
       if (msg && linkConfig.name) {
         msg.textContent = `This birthday celebration link for ${linkConfig.name} has expired.`;
@@ -1029,6 +1061,7 @@
         // Wind noise node references for smooth continuous blowing
         this.windGain = null;
         this.windFilter = null;
+        this.sharedNoiseBuffer = null;
         this.targetWindLevel = 0;
         this.audioUnlocked = false;
 
@@ -1073,6 +1106,18 @@
             } else {
               this.masterGain.connect(this.ctx.destination);
             }
+            // Recover cleanly on iOS Safari after phone calls, Siri, or OS audio interruptions
+            this.ctx.onstatechange = () => {
+              if (!this.ctx) return;
+              if (this.ctx.state === 'running' && this.masterGain && !this.suspendedByBackground) {
+                const now = this.ctx.currentTime;
+                this.masterGain.gain.cancelScheduledValues(now);
+                this.masterGain.gain.setValueAtTime(0.78, now);
+                if (this.targetWindLevel > 0.005) {
+                  this.setWindLevel(this.targetWindLevel);
+                }
+              }
+            };
             this._setupWindNode();
           }
           if (this.suspendedByBackground) {
@@ -1094,7 +1139,7 @@
             } catch (e) {}
           }
           if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
-            this.ctx.resume().then(() => {
+            Promise.resolve(this.ctx.resume()).then(() => {
               if (!this.ctx || this.ctx.state !== 'running') return;
               const now = this.ctx.currentTime;
               if (this.masterGain && !this.suspendedByBackground) {
@@ -1133,22 +1178,26 @@
             this.masterGain.gain.cancelScheduledValues(now);
             this.masterGain.gain.setValueAtTime(0, now);
           }
-          if (this.ctx.state === 'running') {
-            this.ctx.suspend().catch(() => {});
+          if (this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
+            Promise.resolve(this.ctx.suspend()).catch(() => {});
           }
           this.suspendedByBackground = true;
         }
       }
 
-      /** Creates reusable white-noise buffer for wind, pops, fireworks, whacks */
+      /** Returns a single cached 2-second white-noise buffer (avoids duplicate buffer allocations) */
       _createNoiseBuffer(seconds = 2.0) {
+        if (this.sharedNoiseBuffer && this.sharedNoiseBuffer.sampleRate === this.ctx.sampleRate) {
+          return this.sharedNoiseBuffer;
+        }
         const ctx = this.ctx;
-        const length = Math.floor(ctx.sampleRate * seconds);
+        const length = Math.floor(ctx.sampleRate * Math.max(2.0, seconds));
         const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
         const data = buffer.getChannelData(0);
         for (let i = 0; i < length; i++) {
           data[i] = Math.random() * 2 - 1;
         }
+        this.sharedNoiseBuffer = buffer;
         return buffer;
       }
 
@@ -1838,10 +1887,6 @@
       ctx.fillText(bannerText, canvasW / 2, canvasH / 2 + 4);
 
       const tex = new THREE.CanvasTexture(c);
-      tex.minFilter = THREE.LinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.generateMipmaps = false;
-      tex.needsUpdate = true;
 
       // Compute proportional 3D plane width clamped cleanly inside the pergola pole span
       const worldHeight = 1.2;
@@ -1889,7 +1934,7 @@
         this.handGuideActive = false;
         this.handGuideStepIdx = 0;
         this.handGuideAdvanceTimer = null;
-        this.micGuideFallback = !(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
+        this.micGuideFallback = !((navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') || navigator.getUserMedia || navigator.webkitGetUserMedia || navigator.mozGetUserMedia);
         this.handGuideSteps = [
           {
             id: 'blow',
@@ -1974,11 +2019,10 @@
         const isCoarsePointer = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
         const lowCores = typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4;
         const lowMem = typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 4;
-        this.isMobile = isCoarsePointer || window.innerWidth < 768;
-        this.isLowPower = this.isMobile || lowCores || lowMem;
+        const isMobile = isCoarsePointer || window.innerWidth < 768;
+        this.isLowPower = isMobile || lowCores || lowMem;
         this.perf = {
           maxPixelRatio: 2,
-          antialias: true,
           shadowMapSize: this.isLowPower ? 1024 : 2048,
           maxConfetti: this.isLowPower ? 160 : 320,
           maxSparks: this.isLowPower ? 220 : 480,
@@ -1986,12 +2030,27 @@
           starCount: this.isLowPower ? 240 : 420,
           fireflyCount: this.isLowPower ? 16 : 28
         };
+        this.currentMaxPixelRatio = this.perf.maxPixelRatio;
+        this._slowFrameAccum = 0;
+        this._slowFrameCount = 0;
+        this._shadowFrameIdx = 0;
+        this._resizeTimer = null;
         this.contextLost = false;
         this.isPaused = false;
 
-        // Cached DOM & button positions (prevents 60fps getBoundingClientRect reflows)
+        // Reusable object pools, tracked procedural textures (for WebGL context restore) & interactive list
+        this.sparkPool = [];
+        this.smokePool = [];
+        this.windPool = [];
+        this.confettiPool = [];
+        this.crumbPool = [];
+        this._interactiveList = [];
+        this._canvasTextures = [];
+
+        // Cached DOM & button positions (prevents 60fps getBoundingClientRect reflows & queries)
         this.dockButtonCache = {};
         this.handEl = document.getElementById('guide-hand');
+        this.micLevelFillEl = document.getElementById('mic-level-fill');
         this._lastHandX = -9999;
         this._lastHandY = -9999;
 
@@ -2001,13 +2060,16 @@
         this._tmpV2 = new THREE.Vector3();
         this._tmpV3 = new THREE.Vector3();
         this._tmpV4 = new THREE.Vector3();
+        this._tmpV5 = new THREE.Vector3();
+        this._tmpV6 = new THREE.Vector3();
         this._tmpEuler = new THREE.Euler();
         this._tmpQuat = new THREE.Quaternion();
+        this._tmpObj = new THREE.Object3D();
 
         // Shared textures & GPU asset pools (zero per-particle material/geometry leaks)
-        this.glowTex = createGlowTexture('rgba(255,250,210,1)', 'rgba(255,155,45,0.45)');
-        this.whiteGlowTex = createGlowTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0.35)');
-        this.smokeTex = createGlowTexture('rgba(235,235,245,0.55)', 'rgba(210,210,225,0.18)');
+        this.glowTex = this._trackCanvasTexture(createGlowTexture('rgba(255,250,210,1)', 'rgba(255,155,45,0.45)'));
+        this.whiteGlowTex = this._trackCanvasTexture(createGlowTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0.35)'));
+        this.smokeTex = this._trackCanvasTexture(createGlowTexture('rgba(235,235,245,0.55)', 'rgba(210,210,225,0.18)'));
         this._initSharedAssets();
 
         // Initialize Three.js & scene
@@ -2024,11 +2086,12 @@
         this._bindUIEvents();
         this._bindPointerEvents();
 
-        // Sync responsive dock/hint/toast sizing
+        // Sync responsive dock/hint/toast sizing (also handles delayed mobile orientation reflows)
         this._syncResponsiveDockAndHud();
         requestAnimationFrame(() => this._syncResponsiveDockAndHud());
         window.addEventListener('orientationchange', () => {
-          setTimeout(() => this._syncResponsiveDockAndHud(), 120);
+          setTimeout(() => this._onResize(), 140);
+          setTimeout(() => this._onResize(), 380);
         });
 
         // Check initial mic permission state & start the compact 3D Hand Guide cleanly on open
@@ -2052,23 +2115,93 @@
           }).catch(() => {});
         }
 
-        // If link has an expiration time, watch for expiration while page is open
-        if (this.linkConfig && this.linkConfig.expiresAtMs !== null) {
-          this.expirationCheckInterval = setInterval(() => {
-            if (Date.now() >= this.linkConfig.expiresAtMs) {
-              this.handleLinkExpired();
-            }
-          }, 5000);
+        // If link has an expiration time, watch for expiration while page is active
+        this._startExpirationWatcher();
+      }
+
+      _trackCanvasTexture(tex) {
+        if (tex && this._canvasTextures.indexOf(tex) === -1) {
+          this._canvasTextures.push(tex);
+        }
+        return tex;
+      }
+
+      _freezeStatic(obj) {
+        if (!obj) return obj;
+        obj.updateMatrix();
+        obj.matrixAutoUpdate = false;
+        return obj;
+      }
+
+      _startExpirationWatcher() {
+        if (this.expired || !this.linkConfig || this.linkConfig.expiresAtMs === null) return;
+        if (Date.now() >= this.linkConfig.expiresAtMs) {
+          this.handleLinkExpired();
+          return;
+        }
+        if (this.expirationCheckInterval) return;
+        this.expirationCheckInterval = setInterval(() => {
+          if (Date.now() >= this.linkConfig.expiresAtMs) {
+            this.handleLinkExpired();
+          }
+        }, 5000);
+      }
+
+      _stopExpirationWatcher() {
+        if (this.expirationCheckInterval) {
+          clearInterval(this.expirationCheckInterval);
+          this.expirationCheckInterval = null;
+        }
+      }
+
+      _pausePlayground() {
+        this.isPaused = true;
+        if (this.animFrameId !== null) {
+          cancelAnimationFrame(this.animFrameId);
+          this.animFrameId = null;
+        }
+        if (this.knifeState === 'dragging_cut') {
+          this.knifeState = 'ready';
+          this.cutDepth = 0;
+          if (this.controls) this.controls.enabled = true;
+        }
+        this._stopExpirationWatcher();
+        this.stopAllAudioAndMusic();
+      }
+
+      _resumePlayground() {
+        if (this.expired) return;
+        if (this.linkConfig && this.linkConfig.expiresAtMs !== null && Date.now() >= this.linkConfig.expiresAtMs) {
+          this.handleLinkExpired();
+          return;
+        }
+        this.isPaused = false;
+        this._startExpirationWatcher();
+        this._onResize();
+        if (this.renderer && this.renderer.shadowMap) {
+          this.renderer.shadowMap.needsUpdate = true;
+        }
+        if (this.micActive && !this.expired) {
+          if (this.micCtx && this.micCtx.state !== 'running') {
+            Promise.resolve(this.micCtx.resume()).catch(() => {});
+          }
+          this.sound.ensureContext();
+        }
+        if (!this.expired && !this.contextLost && this.animFrameId === null) {
+          this.clock.getDelta();
+          this.animate();
+        }
+      }
+
+      _clearCelebrationTimers() {
+        while (this.celebrationTimers.length > 0) {
+          clearTimeout(this.celebrationTimers.pop());
         }
       }
 
       stopAllAudioAndMusic() {
         this.sound.stopAllAudio();
-
-        if (this.celebrationTimers && this.celebrationTimers.length > 0) {
-          this.celebrationTimers.forEach(id => clearTimeout(id));
-          this.celebrationTimers = [];
-        }
+        this._clearCelebrationTimers();
 
         this.isBlowingButton = false;
         this.isSpaceHeld = false;
@@ -2095,17 +2228,10 @@
         if (this.expired) return;
         this.expired = true;
         this.stopHandGuide();
+        this.dismissVolumeGuide(true);
         if (this.toastTimeout) {
           clearTimeout(this.toastTimeout);
           this.toastTimeout = null;
-        }
-        if (this.volumeGuideTimer) {
-          clearTimeout(this.volumeGuideTimer);
-          this.volumeGuideTimer = null;
-        }
-        if (this.volumeGuideHideTimer) {
-          clearTimeout(this.volumeGuideHideTimer);
-          this.volumeGuideHideTimer = null;
         }
         if (this.expirationCheckInterval) {
           clearInterval(this.expirationCheckInterval);
@@ -2180,33 +2306,49 @@
        * ------------------------------------------------------------------- */
       _initRendererAndScene() {
         const container = document.getElementById('canvas-container');
+        const initW = Math.max(1, container.clientWidth || window.innerWidth || 1);
+        const initH = Math.max(1, container.clientHeight || window.innerHeight || 1);
 
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color(0x11122b);
         this.scene.fog = new THREE.FogExp2(0x14132e, 0.022);
 
-        this.camera = new THREE.PerspectiveCamera(
-          48,
-          container.clientWidth / container.clientHeight,
-          0.25,
-          110
-        );
+        this.camera = new THREE.PerspectiveCamera(48, initW / initH, 0.25, 110);
         this.camera.position.set(0.0, 4.9, 6.95);
 
-        this.renderer = new THREE.WebGLRenderer({
-          antialias: true,
-          powerPreference: 'high-performance'
-        });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.perf.maxPixelRatio));
-        this.renderer.setSize(container.clientWidth, container.clientHeight);
+        // Multi-tier WebGL initialization fallback chain for maximum mobile GPU/WebView reliability
+        const rendererConfigs = [
+          { antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false },
+          { antialias: true, powerPreference: 'default', alpha: false },
+          { antialias: true },
+          { antialias: false }
+        ];
+        this.renderer = null;
+        for (let i = 0; i < rendererConfigs.length; i++) {
+          try {
+            this.renderer = new THREE.WebGLRenderer(rendererConfigs[i]);
+            break;
+          } catch (e) {}
+        }
+        if (!this.renderer) {
+          throw new Error('WebGLRenderer unavailable');
+        }
+
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.currentMaxPixelRatio));
+        this.renderer.setSize(initW, initH);
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        // On low-power mobile GPUs, update shadows at 30Hz while keeping 60Hz rendering & identical quality
+        this.renderer.shadowMap.autoUpdate = !this.isLowPower;
+        this.renderer.shadowMap.needsUpdate = true;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.08;
-        this.maxAnisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy ? this.renderer.capabilities.getMaxAnisotropy() : 1);
+        const capAniso = this.renderer.capabilities.getMaxAnisotropy ? this.renderer.capabilities.getMaxAnisotropy() : 1;
+        this.maxAnisotropy = Math.min(this.isLowPower ? 4 : 8, capAniso);
+        this.renderer.domElement.style.touchAction = 'none';
         container.appendChild(this.renderer.domElement);
 
-        // Handle WebGL context loss/restoration cleanly on mobile GPUs
+        // Handle WebGL context loss/restoration reliably on mobile GPUs (re-uploads procedural textures & shadows)
         this.renderer.domElement.addEventListener('webglcontextlost', e => {
           e.preventDefault();
           this.contextLost = true;
@@ -2217,17 +2359,26 @@
         }, false);
         this.renderer.domElement.addEventListener('webglcontextrestored', () => {
           this.contextLost = false;
+          for (let i = 0; i < this._canvasTextures.length; i++) {
+            if (this._canvasTextures[i]) this._canvasTextures[i].needsUpdate = true;
+          }
+          if (this.bannerMesh && this.bannerMesh.material && this.bannerMesh.material.map) {
+            this.bannerMesh.material.map.needsUpdate = true;
+          }
+          this.renderer.shadowMap.needsUpdate = true;
+          this._onResize();
           if (!this.expired && !this.isPaused && this.animFrameId === null) {
             this.clock.getDelta();
             this.animate();
           }
         }, false);
 
-        // OrbitControls with gentle damping & sensible clamps
+        // OrbitControls with gentle damping, natural touchscreen rotation & sensible clamps
         if (typeof THREE.OrbitControls === 'function') {
           this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
           this.controls.enableDamping = true;
           this.controls.dampingFactor = 0.065;
+          this.controls.rotateSpeed = this.isLowPower ? 0.85 : 1.0;
           this.controls.target.set(0, 3.0, -0.3);
           this.controls.minDistance = 3.2;
           this.controls.maxDistance = 19.0;
@@ -2245,12 +2396,23 @@
           this.controls = { target: new THREE.Vector3(0, 3.0, -0.3), update: () => this.camera.lookAt(0, 3.0, -0.3) };
         }
 
-        window.addEventListener('resize', () => this._onResize());
+        const scheduleResize = () => {
+          if (this._resizeTimer) clearTimeout(this._resizeTimer);
+          this._resizeTimer = setTimeout(() => {
+            this._resizeTimer = null;
+            this._onResize();
+          }, 75);
+        };
+        window.addEventListener('resize', scheduleResize, { passive: true });
+        if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+          window.visualViewport.addEventListener('resize', scheduleResize, { passive: true });
+        }
       }
 
-      /** Applies trilinear mipmapping + anisotropic filtering so angled textures never shimmer */
+      /** Applies trilinear mipmapping + anisotropic filtering & tracks texture for WebGL context recovery */
       _configureTexture(tex, isPOT = true) {
         if (!tex) return tex;
+        this._trackCanvasTexture(tex);
         const supportsMipmaps = isPOT || Boolean(this.renderer && this.renderer.capabilities && this.renderer.capabilities.isWebGL2);
         tex.anisotropy = this.maxAnisotropy || 1;
         if (supportsMipmaps) {
@@ -2267,12 +2429,12 @@
 
       _onResize() {
         const container = document.getElementById('canvas-container');
-        if (!container) return;
-        const w = container.clientWidth;
-        const h = container.clientHeight;
+        if (!container || !this.renderer) return;
+        const w = Math.max(1, container.clientWidth || window.innerWidth || 1);
+        const h = Math.max(1, container.clientHeight || window.innerHeight || 1);
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.perf.maxPixelRatio));
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.currentMaxPixelRatio));
         this.renderer.setSize(w, h);
         this._syncResponsiveDockAndHud();
       }
@@ -2355,8 +2517,10 @@
         const dirLight = new THREE.DirectionalLight(0x9ab3ff, 0.34);
         dirLight.position.set(8, 14, 7);
         dirLight.castShadow = true;
-        dirLight.shadow.mapSize.width = this.perf.shadowMapSize;
-        dirLight.shadow.mapSize.height = this.perf.shadowMapSize;
+        const maxTexSize = (this.renderer.capabilities && this.renderer.capabilities.maxTextureSize) || 1024;
+        const safeShadowSize = Math.min(this.perf.shadowMapSize, maxTexSize);
+        dirLight.shadow.mapSize.width = safeShadowSize;
+        dirLight.shadow.mapSize.height = safeShadowSize;
         dirLight.shadow.camera.near = 2;
         dirLight.shadow.camera.far = 32;
         const d = 9.0;
@@ -2456,32 +2620,49 @@
         rim.receiveShadow = true;
         this.scene.add(rim);
 
-        // 3. Cozy Garden Bushes around patio perimeter (shared geometry & materials)
+        this._freezeStatic(moon);
+        this._freezeStatic(lawn);
+        this._freezeStatic(patio);
+        this._freezeStatic(rim);
+
+        // 3. Cozy Garden Bushes around patio perimeter (identical MeshStandardMaterials batched into 3 InstancedMeshes)
         const bushMats = [0x265e3a, 0x317246, 0x1f4f32].map(
           c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 })
         );
         const bushGeo = new THREE.DodecahedronGeometry(1, 1);
+        const bushBuckets = [[], [], []];
         for (let i = 0; i < 16; i++) {
           const angle = (i / 16) * Math.PI * 2 + 0.15;
           const dist = 9.7 + Math.sin(i * 2.3) * 0.7;
           const bx = Math.cos(angle) * dist;
           const bz = Math.sin(angle) * dist;
-
-          const bushGroup = new THREE.Group();
           for (let j = 0; j < 3; j++) {
             const r = 0.75 + Math.random() * 0.55;
-            const b = new THREE.Mesh(bushGeo, bushMats[(i + j) % bushMats.length]);
-            b.scale.setScalar(r);
-            b.position.set((Math.random() - 0.5) * 0.9, r * 0.65, (Math.random() - 0.5) * 0.9);
-            b.castShadow = !this.isLowPower;
-            b.receiveShadow = true;
-            bushGroup.add(b);
+            bushBuckets[(i + j) % 3].push({
+              x: bx + (Math.random() - 0.5) * 0.9,
+              y: r * 0.65,
+              z: bz + (Math.random() - 0.5) * 0.9,
+              r
+            });
           }
-          bushGroup.position.set(bx, 0, bz);
-          this.scene.add(bushGroup);
         }
+        bushBuckets.forEach((items, mIdx) => {
+          const inst = new THREE.InstancedMesh(bushGeo, bushMats[mIdx], items.length);
+          inst.castShadow = !this.isLowPower;
+          inst.receiveShadow = true;
+          for (let k = 0; k < items.length; k++) {
+            const it = items[k];
+            this._tmpObj.position.set(it.x, it.y, it.z);
+            this._tmpObj.rotation.set(0, 0, 0);
+            this._tmpObj.scale.setScalar(it.r);
+            this._tmpObj.updateMatrix();
+            inst.setMatrixAt(k, this._tmpObj.matrix);
+          }
+          inst.instanceMatrix.needsUpdate = true;
+          this.scene.add(this._freezeStatic(inst));
+        });
 
-        // 4. Wooden Patio Pergola Posts (shared geometries)
+        // 4. Wooden Patio Pergola Posts (identical geometries/materials batched into 2 InstancedMeshes)
         const postPositions = [];
         const postCount = 6;
         const postRadius = 7.4;
@@ -2489,6 +2670,10 @@
         const postMat = new THREE.MeshStandardMaterial({ color: 0x5c3a24, roughness: 0.82 });
         const postGeo = new THREE.CylinderGeometry(0.14, 0.17, postHeight, 10);
         const capGeo = new THREE.BoxGeometry(0.42, 0.12, 0.42);
+        const postsInst = new THREE.InstancedMesh(postGeo, postMat, postCount);
+        postsInst.castShadow = true;
+        postsInst.receiveShadow = true;
+        const capsInst = new THREE.InstancedMesh(capGeo, postMat, postCount);
 
         for (let i = 0; i < postCount; i++) {
           const a = (i / postCount) * Math.PI * 2 + Math.PI / 6;
@@ -2496,17 +2681,20 @@
           const pz = Math.sin(a) * postRadius;
           postPositions.push(new THREE.Vector3(px, postHeight, pz));
 
-          const post = new THREE.Mesh(postGeo, postMat);
-          post.position.set(px, postHeight / 2, pz);
-          post.castShadow = true;
-          post.receiveShadow = true;
-          this.scene.add(post);
+          this._tmpObj.position.set(px, postHeight / 2, pz);
+          this._tmpObj.rotation.set(0, 0, 0);
+          this._tmpObj.scale.set(1, 1, 1);
+          this._tmpObj.updateMatrix();
+          postsInst.setMatrixAt(i, this._tmpObj.matrix);
 
-          // Decorative wooden cap
-          const cap = new THREE.Mesh(capGeo, postMat);
-          cap.position.set(px, postHeight + 0.04, pz);
-          this.scene.add(cap);
+          this._tmpObj.position.set(px, postHeight + 0.04, pz);
+          this._tmpObj.updateMatrix();
+          capsInst.setMatrixAt(i, this._tmpObj.matrix);
         }
+        postsInst.instanceMatrix.needsUpdate = true;
+        capsInst.instanceMatrix.needsUpdate = true;
+        this.scene.add(this._freezeStatic(postsInst));
+        this.scene.add(this._freezeStatic(capsInst));
 
         // 5. Overhead Catenary Fairy String Lights & Swaying Bunting Flags
         this._buildStringLightsAndBunting(postPositions);
@@ -2569,6 +2757,7 @@
         flagGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
         flagGeo.computeVertexNormals();
 
+        const bulbCoords = [];
         let colorIdx = 0;
         pairs.forEach(([ia, ib], strandIndex) => {
           const pA = posts[ia];
@@ -2585,7 +2774,7 @@
           }
 
           const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
-          this.scene.add(new THREE.Line(lineGeo, cordMat));
+          this.scene.add(this._freezeStatic(new THREE.Line(lineGeo, cordMat)));
 
           // Place glowing bulbs & bunting flags along the strand
           const dir = new THREE.Vector3().subVectors(pB, pA);
@@ -2593,11 +2782,8 @@
 
           for (let s = 2; s < segments - 1; s += 2) {
             const pos = points[s];
-
-            // Warm glowing fairy light bulb
-            const bulb = new THREE.Mesh(bulbGeo, bulbMat);
-            bulb.position.set(pos.x, pos.y - 0.08, pos.z);
-            this.scene.add(bulb);
+            const bx = pos.x, by = pos.y - 0.08, bz = pos.z;
+            bulbCoords.push(bx, by, bz);
 
             const halo = new THREE.Sprite(
               new THREE.SpriteMaterial({
@@ -2609,9 +2795,9 @@
                 blending: THREE.AdditiveBlending
               })
             );
-            halo.position.copy(bulb.position);
+            halo.position.set(bx, by, bz);
             halo.scale.set(0.72, 0.72, 1);
-            this.scene.add(halo);
+            this.scene.add(this._freezeStatic(halo));
             this.fairyLights.push({ halo, phase: Math.random() * Math.PI * 2 });
 
             // Colorful bunting flag on perimeter strands
@@ -2627,6 +2813,19 @@
             }
           }
         });
+
+        // Batch all 88 warm fairy light bulbs into 1 InstancedMesh (identical look, 87 fewer draw calls)
+        const bulbCount = bulbCoords.length / 3;
+        const bulbsInst = new THREE.InstancedMesh(bulbGeo, bulbMat, bulbCount);
+        for (let i = 0; i < bulbCount; i++) {
+          this._tmpObj.position.set(bulbCoords[i * 3], bulbCoords[i * 3 + 1], bulbCoords[i * 3 + 2]);
+          this._tmpObj.rotation.set(0, 0, 0);
+          this._tmpObj.scale.set(1, 1, 1);
+          this._tmpObj.updateMatrix();
+          bulbsInst.setMatrixAt(i, this._tmpObj.matrix);
+        }
+        bulbsInst.instanceMatrix.needsUpdate = true;
+        this.scene.add(this._freezeStatic(bulbsInst));
 
         // Two subtle warm ambient overhead PointLights for the fairy lights
         const fairyLightA = new THREE.PointLight(0xffbf69, 1.05, 18, 1.6);
@@ -2726,7 +2925,9 @@
         const trim = new THREE.Mesh(trimGeo, trimMat);
         trim.rotation.x = Math.PI / 2;
         trim.position.y = this.TABLE_Y - 0.08;
-        this.scene.add(trim);
+        this._freezeStatic(topMesh);
+        this._freezeStatic(skirtMesh);
+        this.scene.add(this._freezeStatic(trim));
       }
 
       /* -------------------------------------------------------------------
@@ -2837,55 +3038,97 @@
           cap.userData = { type: 'cake', label: '🎂 Click to focus Cake or use 🔪 Knife to slice!' };
           parent.add(cap);
 
-          // Decorative Drips around the rim
+          // Decorative Drips around the rim (exact geometry & material batched via InstancedMesh)
+          if (!this._cakeDecoAssets) {
+            this._cakeDecoAssets = {
+              dripUnitGeo: new THREE.CylinderGeometry(0.045, 0.036, 1.0, 8),
+              dripTipGeo: new THREE.SphereGeometry(0.04, 8, 8),
+              pearlGeo: new THREE.SphereGeometry(0.065, 8, 8),
+              pearlMat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 })
+            };
+          }
+          const dripAngles = [];
           const dripStep = 0.22;
           for (let a = thetaStart + 0.08; a < thetaStart + thetaLength - 0.08; a += dripStep) {
-            const dripLen = 0.14 + (Math.sin(a * 9.3) * 0.5 + 0.5) * 0.24;
-            const drip = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.036, dripLen, 8), dripMat);
-            drip.position.set(
-              Math.sin(a) * (radius + 0.01),
-              yBottom + height - dripLen / 2,
-              Math.cos(a) * (radius + 0.01)
-            );
-            parent.add(drip);
+            dripAngles.push(a);
+          }
+          if (dripAngles.length > 0) {
+            const dripsInst = new THREE.InstancedMesh(this._cakeDecoAssets.dripUnitGeo, dripMat, dripAngles.length);
+            const tipsInst = new THREE.InstancedMesh(this._cakeDecoAssets.dripTipGeo, dripMat, dripAngles.length);
+            for (let i = 0; i < dripAngles.length; i++) {
+              const a = dripAngles[i];
+              const dripLen = 0.14 + (Math.sin(a * 9.3) * 0.5 + 0.5) * 0.24;
+              const dx = Math.sin(a) * (radius + 0.01);
+              const dz = Math.cos(a) * (radius + 0.01);
+              this._tmpObj.position.set(dx, yBottom + height - dripLen / 2, dz);
+              this._tmpObj.rotation.set(0, 0, 0);
+              this._tmpObj.scale.set(1, dripLen, 1);
+              this._tmpObj.updateMatrix();
+              dripsInst.setMatrixAt(i, this._tmpObj.matrix);
 
-            const tip = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), dripMat);
-            tip.position.set(
-              Math.sin(a) * (radius + 0.01),
-              yBottom + height - dripLen,
-              Math.cos(a) * (radius + 0.01)
-            );
-            parent.add(tip);
+              this._tmpObj.position.set(dx, yBottom + height - dripLen, dz);
+              this._tmpObj.scale.set(1, 1, 1);
+              this._tmpObj.updateMatrix();
+              tipsInst.setMatrixAt(i, this._tmpObj.matrix);
+            }
+            dripsInst.instanceMatrix.needsUpdate = true;
+            tipsInst.instanceMatrix.needsUpdate = true;
+            parent.add(this._freezeStatic(dripsInst));
+            parent.add(this._freezeStatic(tipsInst));
           }
 
-          // Frosting piping pearls along bottom edge
+          // Frosting piping pearls along bottom edge (exact geometry & material batched via InstancedMesh)
           if (addPiping) {
-            const pearlMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
-            const pearlGeo = new THREE.SphereGeometry(0.065, 8, 8);
+            const { pearlGeo, pearlMat } = this._cakeDecoAssets;
+            const pearlAngles = [];
             const pStep = 0.13 / radius * 1.15;
             for (let a = thetaStart + 0.06; a < thetaStart + thetaLength - 0.06; a += pStep) {
-              const pearl = new THREE.Mesh(pearlGeo, pearlMat);
-              pearl.position.set(
-                Math.sin(a) * (radius + 0.02),
-                yBottom + 0.05,
-                Math.cos(a) * (radius + 0.02)
-              );
-              parent.add(pearl);
+              pearlAngles.push(a);
+            }
+            if (pearlAngles.length > 0) {
+              const pearlsInst = new THREE.InstancedMesh(pearlGeo, pearlMat, pearlAngles.length);
+              for (let i = 0; i < pearlAngles.length; i++) {
+                const a = pearlAngles[i];
+                this._tmpObj.position.set(Math.sin(a) * (radius + 0.02), yBottom + 0.05, Math.cos(a) * (radius + 0.02));
+                this._tmpObj.rotation.set(0, 0, 0);
+                this._tmpObj.scale.set(1, 1, 1);
+                this._tmpObj.updateMatrix();
+                pearlsInst.setMatrixAt(i, this._tmpObj.matrix);
+              }
+              pearlsInst.instanceMatrix.needsUpdate = true;
+              parent.add(this._freezeStatic(pearlsInst));
             }
           }
 
-          // Colorful 3D Sprinkles scattered on top surface (shared geometry & materials)
+          // Colorful 3D Sprinkles scattered on top surface (exact geometry & materials batched per color)
           const sprinkleMats = this.sharedMat.sprinkles;
+          const spBuckets = sprinkleMats.map(() => []);
           const count = Math.floor(thetaLength * radius * (this.isLowPower ? 11 : 16));
           for (let i = 0; i < count; i++) {
             const sa = thetaStart + 0.07 + Math.random() * Math.max(0.02, thetaLength - 0.14);
             const sr = (radius === t1R ? t2R + 0.06 : 0.12) + Math.random() * ((radius === t1R ? t1R - t2R - 0.12 : radius - 0.2));
             if (sr >= radius - 0.05 || sr < 0.08) continue;
-            const sp = new THREE.Mesh(this.sharedGeo.sprinkle, sprinkleMats[i % sprinkleMats.length]);
-            sp.position.set(Math.sin(sa) * sr, yBottom + height + 0.046, Math.cos(sa) * sr);
-            sp.rotation.z = Math.PI / 2;
-            sp.rotation.y = Math.random() * Math.PI * 2;
-            parent.add(sp);
+            spBuckets[i % sprinkleMats.length].push({
+              x: Math.sin(sa) * sr,
+              y: yBottom + height + 0.046,
+              z: Math.cos(sa) * sr,
+              ry: Math.random() * Math.PI * 2
+            });
+          }
+          for (let mIdx = 0; mIdx < spBuckets.length; mIdx++) {
+            const items = spBuckets[mIdx];
+            if (!items.length) continue;
+            const spInst = new THREE.InstancedMesh(this.sharedGeo.sprinkle, sprinkleMats[mIdx], items.length);
+            for (let k = 0; k < items.length; k++) {
+              const it = items[k];
+              this._tmpObj.position.set(it.x, it.y, it.z);
+              this._tmpObj.rotation.set(0, it.ry, Math.PI / 2);
+              this._tmpObj.scale.set(1, 1, 1);
+              this._tmpObj.updateMatrix();
+              spInst.setMatrixAt(k, this._tmpObj.matrix);
+            }
+            spInst.instanceMatrix.needsUpdate = true;
+            parent.add(this._freezeStatic(spInst));
           }
         };
 
@@ -3057,14 +3300,15 @@
           const gMat = guideMatBase.clone();
 
           // Dashed golden line segments across top tier & lower tier ledge
+          if (!this._dashGeo) this._dashGeo = new THREE.BoxGeometry(0.028, 0.018, 0.085);
           for (let r = 0.14; r <= 0.78; r += 0.14) {
-            const dash = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.018, 0.085), gMat);
+            const dash = new THREE.Mesh(this._dashGeo, gMat);
             dash.position.set(Math.sin(ang) * r, this.TIER2_TOP_Y + 0.065, Math.cos(ang) * r);
             dash.rotation.y = ang;
             seamGroup.add(dash);
           }
           for (let r = 0.92; r <= 1.22; r += 0.14) {
-            const dash = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.018, 0.085), gMat);
+            const dash = new THREE.Mesh(this._dashGeo, gMat);
             dash.position.set(Math.sin(ang) * r, this.TIER1_TOP_Y + 0.065, Math.cos(ang) * r);
             dash.rotation.y = ang;
             seamGroup.add(dash);
@@ -3174,24 +3418,28 @@
         this._syncResponsiveDockAndHud();
       }
 
-      /** Spawns 3D frosting & golden sponge crumbs along the active knife cut (shared geo & materials) */
+      /** Spawns 3D frosting & golden sponge crumbs along the active knife cut (pooled meshes) */
       _spawnCakeCrumbs(seamAngle, depthRatio, count = 7) {
         const crumbMats = this.sharedMat.crumbs;
         const y = THREE.MathUtils.lerp(this.TIER2_TOP_Y + 0.04, this.CAKE_STAND_TOP_Y + 0.15, depthRatio);
 
         for (let i = 0; i < count; i++) {
           const r = 0.25 + Math.random() * 0.98;
-          const mesh = new THREE.Mesh(
-            this.sharedGeo.crumb,
-            crumbMats[Math.floor(Math.random() * crumbMats.length)]
-          );
+          const mat = crumbMats[Math.floor(Math.random() * crumbMats.length)];
+          let mesh = this.crumbPool.pop();
+          if (!mesh) {
+            mesh = new THREE.Mesh(this.sharedGeo.crumb, mat);
+            this.scene.add(mesh);
+          } else {
+            mesh.material = mat;
+            mesh.visible = true;
+          }
           mesh.position.set(
             Math.sin(seamAngle) * r + (Math.random() - 0.5) * 0.08,
             y,
             Math.cos(seamAngle) * r + (Math.random() - 0.5) * 0.08
           );
           mesh.scale.setScalar(0.65 + Math.random() * 0.9);
-          this.scene.add(mesh);
 
           this.crumbs.push({
             mesh,
@@ -3266,9 +3514,18 @@
         const innerFlameGeo = new THREE.SphereGeometry(0.026, 8, 8);
         innerFlameGeo.scale(0.65, 1.6, 0.65);
 
+        const ringGeo = new THREE.TorusGeometry(0.041, 0.007, 6, 14);
+        const ringMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
         const holderMat = new THREE.MeshStandardMaterial({ color: 0xfff3d6, roughness: 0.35 });
         const outerFlameMat = new THREE.MeshBasicMaterial({ color: 0xff8c1a });
         const innerFlameMat = new THREE.MeshBasicMaterial({ color: 0xfff9cc });
+        const candleGlowMat = new THREE.SpriteMaterial({
+          map: this.glowTex,
+          color: 0xffc14d,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending
+        });
 
         for (let i = 0; i < candleCount; i++) {
           const ang = (i / candleCount) * Math.PI * 2 + 0.12;
@@ -3294,10 +3551,7 @@
           candleGroup.add(wax);
 
           // Spiral white accent ring
-          const ring = new THREE.Mesh(
-            new THREE.TorusGeometry(0.041, 0.007, 6, 14),
-            new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })
-          );
+          const ring = new THREE.Mesh(ringGeo, ringMat);
           ring.rotation.x = Math.PI / 2 + 0.28;
           ring.position.y = 0.24;
           candleGroup.add(ring);
@@ -3320,15 +3574,7 @@
           innerFlame.position.y = 0.055;
           flamePivot.add(innerFlame);
 
-          const glow = new THREE.Sprite(
-            new THREE.SpriteMaterial({
-              map: this.glowTex,
-              color: 0xffc14d,
-              transparent: true,
-              opacity: 0.85,
-              blending: THREE.AdditiveBlending
-            })
-          );
+          const glow = new THREE.Sprite(candleGlowMat);
           glow.position.y = 0.08;
           glow.scale.set(0.42, 0.42, 1);
           flamePivot.add(glow);
@@ -3359,10 +3605,7 @@
 
       /** Relights every candle smoothly with a soft match strike */
       relightCandles() {
-        if (this.celebrationTimers && this.celebrationTimers.length > 0) {
-          this.celebrationTimers.forEach(id => clearTimeout(id));
-          this.celebrationTimers = [];
-        }
+        this._clearCelebrationTimers();
         if (this.sound.musicPlaying && this.sound.musicLoopsRemaining !== null) {
           this.sound.stopMusic();
           this._updateMusicButtonUI(false);
@@ -3391,12 +3634,11 @@
           { anchor: new THREE.Vector3(-2.4, 0, 2.5), colors: [0x38bdf8, 0xff6b9d] }
         ];
 
+        const weightGeo = new THREE.CylinderGeometry(0.16, 0.2, 0.22, 12);
+        const weightMat = new THREE.MeshStandardMaterial({ color: 0xf4c44e, metalness: 0.7, roughness: 0.25 });
         presetClusters.forEach(cluster => {
           // Small shiny balloon weight on the floor
-          const weight = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.16, 0.2, 0.22, 12),
-            new THREE.MeshStandardMaterial({ color: 0xf4c44e, metalness: 0.7, roughness: 0.25 })
-          );
+          const weight = new THREE.Mesh(weightGeo, weightMat);
           weight.position.set(cluster.anchor.x, 0.11, cluster.anchor.z);
           weight.castShadow = true;
           this.scene.add(weight);
@@ -3993,15 +4235,101 @@
       /* -------------------------------------------------------------------
        * 8. CONFETTI CANNONS, STREAMERS, SMOKE, WIND & 3D FIREWORKS
        * ------------------------------------------------------------------- */
+      _acquireSparkSprite(colorHex, size, opacity = 1) {
+        let sp = this.sparkPool.pop();
+        if (!sp) {
+          sp = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+              map: this.whiteGlowTex,
+              color: colorHex,
+              transparent: true,
+              opacity,
+              depthWrite: false,
+              blending: THREE.AdditiveBlending
+            })
+          );
+          this.scene.add(sp);
+        } else {
+          sp.material.color.setHex(colorHex);
+          sp.material.opacity = opacity;
+          sp.visible = true;
+        }
+        sp.scale.set(size, size, 1);
+        return sp;
+      }
+
+      _releaseSparkSprite(sp) {
+        sp.visible = false;
+        this.sparkPool.push(sp);
+      }
+
+      _acquireSmokeSprite() {
+        let sp = this.smokePool.pop();
+        if (!sp) {
+          sp = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+              map: this.smokeTex,
+              color: 0xe6e6f5,
+              transparent: true,
+              opacity: 0.42,
+              depthWrite: false
+            })
+          );
+          this.scene.add(sp);
+        } else {
+          sp.material.opacity = 0.42;
+          sp.visible = true;
+        }
+        sp.scale.set(0.12, 0.12, 1);
+        return sp;
+      }
+
+      _releaseSmokeSprite(sp) {
+        sp.visible = false;
+        this.smokePool.push(sp);
+      }
+
+      _acquireWindMesh() {
+        let mesh = this.windPool.pop();
+        if (!mesh) {
+          mesh = new THREE.Mesh(
+            this.sharedGeo.windStreak,
+            new THREE.MeshBasicMaterial({
+              color: 0xdff6ff,
+              transparent: true,
+              opacity: 0.42,
+              depthWrite: false
+            })
+          );
+          this.scene.add(mesh);
+        } else {
+          mesh.material.opacity = 0.42;
+          mesh.visible = true;
+        }
+        return mesh;
+      }
+
+      _releaseWindMesh(mesh) {
+        mesh.visible = false;
+        this.windPool.push(mesh);
+      }
+
       _launchConfettiBurst(origin, count = 65, power = 7.5) {
         const mats = this.sharedMat.confetti;
         const spawnCount = this.isLowPower ? Math.ceil(count * 0.6) : count;
 
         for (let i = 0; i < spawnCount; i++) {
-          const mesh = new THREE.Mesh(this.sharedGeo.confetti, mats[i % mats.length]);
+          const mat = mats[i % mats.length];
+          let mesh = this.confettiPool.pop();
+          if (!mesh) {
+            mesh = new THREE.Mesh(this.sharedGeo.confetti, mat);
+            this.scene.add(mesh);
+          } else {
+            mesh.material = mat;
+            mesh.visible = true;
+          }
           mesh.position.copy(origin);
           mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
-          this.scene.add(mesh);
 
           const theta = Math.random() * Math.PI * 2;
           const elev = 0.35 + Math.random() * 0.85;
@@ -4021,38 +4349,27 @@
           });
         }
 
-        // Cap total active confetti for silky 60fps
+        // Cap total active confetti for silky 60fps (return recycled meshes to pool)
         while (this.confetti.length > this.perf.maxConfetti) {
           const oldest = this.confetti.shift();
-          this.scene.remove(oldest.mesh);
+          oldest.mesh.visible = false;
+          this.confettiPool.push(oldest.mesh);
         }
       }
 
       _trimSparksCap() {
         while (this.fireworkSparks.length > this.perf.maxSparks) {
           const oldest = this.fireworkSparks.shift();
-          this.scene.remove(oldest.sprite);
-          oldest.sprite.material.dispose();
+          this._releaseSparkSprite(oldest.sprite);
         }
       }
 
       _spawnSparkBurst(origin, count = 20, colorHex = 0xffd166) {
         const spawnCount = this.isLowPower ? Math.ceil(count * 0.65) : count;
         for (let i = 0; i < spawnCount; i++) {
-          const sp = new THREE.Sprite(
-            new THREE.SpriteMaterial({
-              map: this.whiteGlowTex,
-              color: colorHex,
-              transparent: true,
-              opacity: 1,
-              depthWrite: false,
-              blending: THREE.AdditiveBlending
-            })
-          );
-          sp.position.copy(origin);
           const sz = 0.16 + Math.random() * 0.16;
-          sp.scale.set(sz, sz, 1);
-          this.scene.add(sp);
+          const sp = this._acquireSparkSprite(colorHex, sz, 1);
+          sp.position.copy(origin);
 
           const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.35, Math.random() - 0.5).normalize();
           this.fireworkSparks.push({
@@ -4080,6 +4397,7 @@
             color,
             transparent: true,
             opacity: 1,
+            depthWrite: false,
             blending: THREE.AdditiveBlending
           })
         );
@@ -4105,20 +4423,9 @@
         const count = this.perf.fireworkSparks;
         for (let i = 0; i < count; i++) {
           const col = secondaryPalette[i % secondaryPalette.length];
-          const sp = new THREE.Sprite(
-            new THREE.SpriteMaterial({
-              map: this.whiteGlowTex,
-              color: col,
-              transparent: true,
-              opacity: 1,
-              depthWrite: false,
-              blending: THREE.AdditiveBlending
-            })
-          );
-          sp.position.copy(pos);
           const sz = 0.28 + Math.random() * 0.25;
-          sp.scale.set(sz, sz, 1);
-          this.scene.add(sp);
+          const sp = this._acquireSparkSprite(col, sz, 1);
+          sp.position.copy(pos);
 
           // Spherical burst distribution
           const u = Math.random();
@@ -4143,17 +4450,8 @@
       }
 
       _spawnCandleSmoke(worldPos) {
-        const sp = new THREE.Sprite(
-          new THREE.SpriteMaterial({
-            map: this.smokeTex,
-            color: 0xe6e6f5,
-            transparent: true,
-            opacity: 0.42
-          })
-        );
+        const sp = this._acquireSmokeSprite();
         sp.position.copy(worldPos);
-        sp.scale.set(0.12, 0.12, 1);
-        this.scene.add(sp);
         this.smokeParticles.push({
           sprite: sp,
           vel: new THREE.Vector3((Math.random() - 0.5) * 0.18, 0.55 + Math.random() * 0.28, (Math.random() - 0.5) * 0.18),
@@ -4170,15 +4468,9 @@
           .addScaledVector(right, (Math.random() - 0.5) * 1.9);
         start.y += (Math.random() - 0.5) * 0.9;
 
-        const streakMat = new THREE.MeshBasicMaterial({
-          color: 0xdff6ff,
-          transparent: true,
-          opacity: 0.42
-        });
-        const mesh = new THREE.Mesh(this.sharedGeo.windStreak, streakMat);
+        const mesh = this._acquireWindMesh();
         mesh.position.copy(start);
         mesh.quaternion.setFromUnitVectors(this._upAxis, dir);
-        this.scene.add(mesh);
 
         this.windParticles.push({
           mesh,
@@ -4270,7 +4562,18 @@
         }
 
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !AudioCtx) {
+        const legacyGetUserMedia = navigator.getUserMedia || navigator.webkitGetUserMedia || navigator.mozGetUserMedia;
+        const requestAudioStream = constraints => {
+          if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
+            return navigator.mediaDevices.getUserMedia(constraints);
+          }
+          if (typeof legacyGetUserMedia === 'function') {
+            return new Promise((resolve, reject) => legacyGetUserMedia.call(navigator, constraints, resolve, reject));
+          }
+          return Promise.reject(new Error('getUserMedia unavailable'));
+        };
+
+        if (((!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') && typeof legacyGetUserMedia !== 'function') || !AudioCtx) {
           this._switchHandGuideToHoldBlow();
           this.showToast('🎤 Microphone Unavailable', 'Hold the "Hold to Blow" button or Spacebar instead!');
           return;
@@ -4285,19 +4588,19 @@
           // Warm up the playback AudioContext from this user gesture (kept completely separate from micCtx)
           const playCtx = this.sound.ensureContext(true);
           if (playCtx && playCtx.state !== 'running') {
-            playCtx.resume().catch(() => {});
+            Promise.resolve(playCtx.resume()).catch(() => {});
           }
 
           // Dedicated AudioContext strictly for mic input so playback never enters duplex voice-call ducking
           micCtx = new AudioCtx();
           if (micCtx.state !== 'running') {
-            micCtx.resume().catch(() => {});
+            Promise.resolve(micCtx.resume()).catch(() => {});
           }
 
           // Disable AEC/AGC/NoiseSuppression to prevent OS audio ducking ("up/down" music) and improve blow sensitivity
           let stream;
           try {
-            stream = await navigator.mediaDevices.getUserMedia({
+            stream = await requestAudioStream({
               audio: {
                 echoCancellation: false,
                 noiseSuppression: false,
@@ -4306,7 +4609,7 @@
             });
           } catch (constraintErr) {
             if (constraintErr && (constraintErr.name === 'OverconstrainedError' || constraintErr.name === 'TypeError')) {
-              stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+              stream = await requestAudioStream({ audio: true });
             } else {
               throw constraintErr;
             }
@@ -4315,13 +4618,13 @@
 
           if (this.expired || this.micCancelRequested) {
             stream.getTracks().forEach(t => t.stop());
-            if (micCtx) micCtx.close().catch(() => {});
+            if (micCtx && typeof micCtx.close === 'function') Promise.resolve(micCtx.close()).catch(() => {});
             return;
           }
 
           if (micCtx.state !== 'running') {
             await Promise.race([
-              micCtx.resume().catch(() => {}),
+              Promise.resolve(micCtx.resume()).catch(() => {}),
               new Promise(resolve => setTimeout(resolve, 400))
             ]);
           }
@@ -4356,7 +4659,7 @@
           this.showToast('🎤 Mic Blow Active!', 'Blow gently toward your microphone to extinguish the candles!');
         } catch (err) {
           if (micCtx) {
-            try { micCtx.close().catch(() => {}); } catch (e) {}
+            try { if (typeof micCtx.close === 'function') Promise.resolve(micCtx.close()).catch(() => {}); } catch (e) {}
             micCtx = null;
           }
           this._switchHandGuideToHoldBlow();
@@ -4407,7 +4710,7 @@
         if (this.micCtx) {
           const ctxToClose = this.micCtx;
           this.micCtx = null;
-          try { ctxToClose.close().catch(() => {}); } catch (e) {}
+          try { if (typeof ctxToClose.close === 'function') Promise.resolve(ctxToClose.close()).catch(() => {}); } catch (e) {}
         }
         const fill = document.getElementById('mic-level-fill');
         if (fill) fill.style.width = '0%';
@@ -4419,7 +4722,7 @@
           return;
         }
         if (this.micCtx && this.micCtx.state !== 'running' && !document.hidden) {
-          this.micCtx.resume().catch(() => {});
+          Promise.resolve(this.micCtx.resume()).catch(() => {});
         }
         this.micAnalyser.getByteFrequencyData(this.micData);
         // Breath/blow produces rich energy across low-to-mid bins
@@ -4433,8 +4736,7 @@
         const level = Math.max(0, Math.min(1, (avg - threshold) * 3.1));
         this.micBlowLevel = level;
 
-        const fill = document.getElementById('mic-level-fill');
-        if (fill) fill.style.width = `${Math.round(Math.min(100, avg * 185))}%`;
+        if (this.micLevelFillEl) this.micLevelFillEl.style.width = `${Math.round(Math.min(100, avg * 185))}%`;
       }
 
       /* -------------------------------------------------------------------
@@ -4462,21 +4764,14 @@
        * ------------------------------------------------------------------- */
       _bindUIEvents() {
         // Unlock Web Audio cleanly on the earliest trusted user gesture so first-time Hold to Blow always has sound
+        const warmEvents = ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click', 'keydown'];
         const warmAudio = () => {
           const ctx = this.sound.ensureContext();
           if (ctx && ctx.state === 'running') {
-            window.removeEventListener('pointerdown', warmAudio, true);
-            window.removeEventListener('pointerup', warmAudio, true);
-            window.removeEventListener('touchend', warmAudio, true);
-            window.removeEventListener('click', warmAudio, true);
-            window.removeEventListener('keydown', warmAudio, true);
+            warmEvents.forEach(ev => window.removeEventListener(ev, warmAudio, true));
           }
         };
-        window.addEventListener('pointerdown', warmAudio, { capture: true, passive: true });
-        window.addEventListener('pointerup', warmAudio, { capture: true, passive: true });
-        window.addEventListener('touchend', warmAudio, { capture: true, passive: true });
-        window.addEventListener('click', warmAudio, { capture: true, passive: true });
-        window.addEventListener('keydown', warmAudio, { capture: true, passive: true });
+        warmEvents.forEach(ev => window.addEventListener(ev, warmAudio, { capture: true, passive: true }));
 
         // Camera Focus Buttons
         document.querySelectorAll('.cam-btn').forEach(btn => {
@@ -4515,22 +4810,25 @@
           });
         }
 
-        // Hold-to-Blow Button (Mouse + Touch)
+        // Hold-to-Blow Button & Spacebar (shared startup helper; turns off mic automatically if active)
         const blowBtn = document.getElementById('btn-blow');
-        const startBlow = e => {
-          if (e && e.type === 'mousedown' && e.button !== 0) return;
-          if (e && e.cancelable && e.type !== 'pointerdown') e.preventDefault();
-          // Turn off microphone automatically if it is active when switching to Hold to Blow
+        const beginManualBlow = isSpace => {
           if (this.micActive || this.micRequesting) {
             this.deactivateMicBlow(false);
           }
           this.sound.ensureContext(true);
-          this.isBlowingButton = true;
+          if (isSpace) this.isSpaceHeld = true;
+          else this.isBlowingButton = true;
           this.windStrength = Math.max(this.windStrength, 0.25);
           this.activeWindAudioLevel = this.windStrength;
           this.sound.setWindLevel(this.windStrength);
           blowBtn.classList.add('blowing');
           this._dismissHint();
+        };
+        const startBlow = e => {
+          if (e && e.type === 'mousedown' && e.button !== 0) return;
+          if (e && e.cancelable && e.type !== 'pointerdown') e.preventDefault();
+          beginManualBlow(false);
         };
         const stopBlow = () => {
           if (!this.isBlowingButton) return;
@@ -4554,21 +4852,11 @@
         }
         blowBtn.addEventListener('contextmenu', e => e.preventDefault());
 
-        // Hold Spacebar to Blow Candles
         window.addEventListener('keydown', e => {
           const activeTag = document.activeElement ? document.activeElement.tagName : '';
           if (e.code === 'Space' && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
             e.preventDefault();
-            if (this.micActive || this.micRequesting) {
-              this.deactivateMicBlow(false);
-            }
-            this.sound.ensureContext(true);
-            this.isSpaceHeld = true;
-            this.windStrength = Math.max(this.windStrength, 0.25);
-            this.activeWindAudioLevel = this.windStrength;
-            this.sound.setWindLevel(this.windStrength);
-            blowBtn.classList.add('blowing');
-            this._dismissHint();
+            beginManualBlow(true);
           } else if (e.code === 'Escape' && this.knifeMode) {
             this.exitKnifeMode();
           }
@@ -4587,49 +4875,47 @@
         document.getElementById('btn-balloons').addEventListener('click', () => this.releaseBalloonsCluster());
         document.getElementById('btn-new-pinata').addEventListener('click', () => this.hangNewPinata());
 
-        // Turn off every music & audio effect on tab switch, app switch, blur, or page back/leave
-        // Also pause the WebGL render loop while hidden to save mobile battery & GPU
+        // Turn off every music & audio effect on tab switch, app switch, blur, freeze, or page leave
+        // Pause render loop & watchers while inactive, and restore smoothly when reopened
         const silenceAllAudio = () => this.stopAllAudioAndMusic();
+        const resumeMicAndAudio = () => {
+          if (this.micActive && !this.expired) {
+            if (this.micCtx && this.micCtx.state !== 'running') {
+              Promise.resolve(this.micCtx.resume()).catch(() => {});
+            }
+            this.sound.ensureContext();
+          }
+        };
         document.addEventListener('visibilitychange', () => {
           if (document.hidden) {
-            this.isPaused = true;
-            if (this.animFrameId !== null) {
-              cancelAnimationFrame(this.animFrameId);
-              this.animFrameId = null;
-            }
-            silenceAllAudio();
+            this._pausePlayground();
           } else {
-            this.isPaused = false;
-            if (this.micActive && !this.expired) {
-              if (this.micCtx && this.micCtx.state !== 'running') {
-                this.micCtx.resume().catch(() => {});
-              }
-              this.sound.ensureContext();
-            }
-            if (!this.expired && !this.contextLost && this.animFrameId === null) {
-              this.clock.getDelta();
-              this.animate();
-            }
+            this._resumePlayground();
           }
+        });
+        document.addEventListener('freeze', () => this._pausePlayground());
+        document.addEventListener('resume', () => {
+          if (!document.hidden) this._resumePlayground();
         });
         window.addEventListener('blur', () => {
           if (this.micRequesting || Date.now() < this.ignoreBlurUntil) return;
           silenceAllAudio();
         });
         window.addEventListener('focus', () => {
-          if (this.micActive && !this.expired) {
-            if (this.micCtx && this.micCtx.state !== 'running') {
-              this.micCtx.resume().catch(() => {});
-            }
-            this.sound.ensureContext();
+          if (!document.hidden && this.isPaused) {
+            this._resumePlayground();
+          } else {
+            resumeMicAndAudio();
           }
         });
-        window.addEventListener('pagehide', silenceAllAudio);
+        window.addEventListener('pagehide', () => this._pausePlayground());
         window.addEventListener('beforeunload', silenceAllAudio);
-        window.addEventListener('unload', silenceAllAudio);
         window.addEventListener('popstate', silenceAllAudio);
         window.addEventListener('pageshow', e => {
-          if (e.persisted) silenceAllAudio();
+          if (e.persisted) {
+            silenceAllAudio();
+            if (!document.hidden) this._resumePlayground();
+          }
         });
       }
 
@@ -4646,17 +4932,23 @@
           this.pointer.set(nx, ny);
         };
 
-        dom.addEventListener('pointerdown', e => {
+        // Track multi-touch gestures so two-finger pinch-zoom / pan never triggers accidental taps
+        const activePointers = new Set();
+        let wasMultiTouch = false;
+
+        dom.addEventListener('contextmenu', e => e.preventDefault());
+
+        const onPointerDown = (clientX, clientY) => {
           this.sound.ensureContext();
-          this.pointerDownPos = { x: e.clientX, y: e.clientY };
-          updateNDC(e.clientX, e.clientY);
+          this.pointerDownPos = { x: clientX, y: clientY };
+          updateNDC(clientX, clientY);
 
           // Start interactive physical knife slice if holding knife & pressing on the cake!
           if (this.knifeMode && this.knifeState === 'ready') {
             const hit = this._raycastInteractive();
             if (hit && hit.object.userData && hit.object.userData.type === 'cake') {
               this.knifeState = 'dragging_cut';
-              this.knifeDragStartY = e.clientY;
+              this.knifeDragStartY = clientY;
               this.knifeDragMoved = false;
               this.knifeSliceSoundPlayed = false;
               this.cutDepth = 0.04;
@@ -4665,14 +4957,14 @@
               this._dismissHint();
             }
           }
-        });
+        };
 
-        dom.addEventListener('pointermove', e => {
-          updateNDC(e.clientX, e.clientY);
+        const onPointerMove = (clientX, clientY, isMouse) => {
+          updateNDC(clientX, clientY);
 
           // Live manual knife downward plunge while dragging!
           if (this.knifeState === 'dragging_cut') {
-            const dy = e.clientY - this.knifeDragStartY;
+            const dy = clientY - this.knifeDragStartY;
             if (Math.abs(dy) > 8) this.knifeDragMoved = true;
 
             const targetDepth = THREE.MathUtils.clamp(dy / 145, 0.04, 1.0);
@@ -4693,14 +4985,14 @@
             return;
           }
 
-          // Gently nudge nearby balloons when moving cursor fast!
+          // Gently nudge nearby balloons on fast single-finger / cursor swipes
           const speed = this.pointerVelocity.length();
-          if (speed > 0.012) {
+          if (speed > 0.012 && !wasMultiTouch) {
             this._nudgeBalloonsWithPointer(speed);
           }
 
           // Desktop hover raycast feedback
-          if (e.pointerType === 'mouse') {
+          if (isMouse) {
             const hit = this._raycastInteractive();
             if (hit && hit.object.userData && hit.object.userData.label) {
               dom.style.cursor = 'pointer';
@@ -4709,8 +5001,8 @@
               } else {
                 tooltipText.textContent = hit.object.userData.label;
               }
-              tooltip.style.left = `${e.clientX}px`;
-              tooltip.style.top = `${e.clientY}px`;
+              tooltip.style.left = `${clientX}px`;
+              tooltip.style.top = `${clientY}px`;
               tooltip.style.opacity = '1';
             } else {
               // Check if pointing at open sky for fireworks hint
@@ -4718,8 +5010,8 @@
               if (pointingSky) {
                 dom.style.cursor = 'crosshair';
                 tooltipText.textContent = '🎆 Click sky for Fireworks!';
-                tooltip.style.left = `${e.clientX}px`;
-                tooltip.style.top = `${e.clientY}px`;
+                tooltip.style.left = `${clientX}px`;
+                tooltip.style.top = `${clientY}px`;
                 tooltip.style.opacity = '0.9';
               } else {
                 dom.style.cursor = 'grab';
@@ -4727,11 +5019,7 @@
               }
             }
           }
-        });
-
-        dom.addEventListener('pointerleave', () => {
-          tooltip.style.opacity = '0';
-        });
+        };
 
         // Safety release if the user drags the knife outside the canvas boundary
         const releaseKnifeDrag = () => {
@@ -4749,24 +5037,20 @@
           }
         };
 
-        window.addEventListener('pointerup', e => {
-          if (e.target !== dom) releaseKnifeDrag();
-        });
-        window.addEventListener('pointercancel', releaseKnifeDrag);
-
-        dom.addEventListener('pointerup', e => {
+        const onPointerUp = (clientX, clientY, isTouch) => {
           // Finalize knife drag or trigger smooth tap-to-slice cut
           if (this.knifeState === 'dragging_cut') {
             releaseKnifeDrag();
             return;
           }
 
-          // Only treat as a click/tap if the pointer didn't drag far (OrbitControls safe)
-          const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
-          if (dist > 9) return;
+          // Slightly wider tap tolerance on touchscreens so natural finger drift still taps cleanly
+          const maxTapDist = isTouch ? 14 : 9;
+          const dist = Math.hypot(clientX - this.pointerDownPos.x, clientY - this.pointerDownPos.y);
+          if (dist > maxTapDist) return;
 
           this._dismissHint();
-          updateNDC(e.clientX, e.clientY);
+          updateNDC(clientX, clientY);
 
           const hit = this._raycastInteractive();
           if (hit) {
@@ -4785,37 +5069,121 @@
           } else if (this.pointer.y > 0.05) {
             // Clicking empty sky launches a firework toward that direction!
             this.raycaster.setFromCamera(this.pointer, this.camera);
-            const targetPt = this.raycaster.ray.origin.clone().addScaledVector(this.raycaster.ray.direction, 18);
+            const targetPt = this._tmpV5.copy(this.raycaster.ray.origin).addScaledVector(this.raycaster.ray.direction, 18);
             this.launchFirework(
               THREE.MathUtils.clamp(targetPt.x, -11, 11),
               THREE.MathUtils.clamp(targetPt.z, -16, -6)
             );
             this._markHandGuideStepDone('firework', 1400);
           }
-        });
+        };
+
+        if (window.PointerEvent) {
+          dom.addEventListener('pointerdown', e => {
+            activePointers.add(e.pointerId);
+            if (activePointers.size > 1) {
+              wasMultiTouch = true;
+              if (this.knifeState === 'dragging_cut') {
+                this.knifeState = 'ready';
+                this.cutDepth = 0;
+                if (this.controls) this.controls.enabled = true;
+              }
+              return;
+            }
+            wasMultiTouch = false;
+            if (e.isPrimary === false) return;
+            if (e.pointerType !== 'mouse') tooltip.style.opacity = '0';
+            onPointerDown(e.clientX, e.clientY);
+          });
+          dom.addEventListener('pointermove', e => {
+            if (e.isPrimary === false || activePointers.size > 1) return;
+            onPointerMove(e.clientX, e.clientY, e.pointerType === 'mouse');
+          });
+          dom.addEventListener('pointerleave', () => { tooltip.style.opacity = '0'; });
+          window.addEventListener('pointerup', e => {
+            activePointers.delete(e.pointerId);
+            if (e.target !== dom) releaseKnifeDrag();
+            if (activePointers.size === 0) setTimeout(() => { wasMultiTouch = false; }, 60);
+          });
+          window.addEventListener('pointercancel', e => {
+            activePointers.delete(e.pointerId);
+            releaseKnifeDrag();
+            if (activePointers.size === 0) wasMultiTouch = false;
+          });
+          dom.addEventListener('pointerup', e => {
+            activePointers.delete(e.pointerId);
+            if (wasMultiTouch || e.isPrimary === false) {
+              if (activePointers.size === 0) wasMultiTouch = false;
+              return;
+            }
+            onPointerUp(e.clientX, e.clientY, e.pointerType === 'touch');
+          });
+        } else {
+          // Legacy Mouse + Touch fallback for older iOS Safari / Android WebViews without PointerEvent
+          dom.addEventListener('mousedown', e => onPointerDown(e.clientX, e.clientY));
+          dom.addEventListener('mousemove', e => onPointerMove(e.clientX, e.clientY, true));
+          dom.addEventListener('mouseleave', () => { tooltip.style.opacity = '0'; });
+          window.addEventListener('mouseup', e => { if (e.target !== dom) releaseKnifeDrag(); });
+          dom.addEventListener('mouseup', e => onPointerUp(e.clientX, e.clientY, false));
+          dom.addEventListener('touchstart', e => {
+            tooltip.style.opacity = '0';
+            if (e.touches && e.touches.length > 1) {
+              wasMultiTouch = true;
+              return;
+            }
+            wasMultiTouch = false;
+            if (e.touches && e.touches.length === 1) {
+              onPointerDown(e.touches[0].clientX, e.touches[0].clientY);
+            }
+          }, { passive: true });
+          dom.addEventListener('touchmove', e => {
+            if (wasMultiTouch || !e.touches || e.touches.length !== 1) return;
+            onPointerMove(e.touches[0].clientX, e.touches[0].clientY, false);
+          }, { passive: true });
+          dom.addEventListener('touchend', e => {
+            if (wasMultiTouch) {
+              if (!e.touches || e.touches.length === 0) wasMultiTouch = false;
+              return;
+            }
+            if (e.changedTouches && e.changedTouches.length > 0) {
+              onPointerUp(e.changedTouches[0].clientX, e.changedTouches[0].clientY, true);
+            }
+          }, { passive: true });
+          window.addEventListener('touchcancel', () => {
+            wasMultiTouch = false;
+            releaseKnifeDrag();
+          });
+        }
       }
 
       _getInteractiveMeshes() {
-        const list = [];
+        const list = this._interactiveList;
+        list.length = 0;
         if (!this.knifeMode && !this.sliceCut && this.cakeKnifeMeshes) {
-          this.cakeKnifeMeshes.forEach(m => list.push(m));
+          for (let i = 0; i < this.cakeKnifeMeshes.length; i++) list.push(this.cakeKnifeMeshes[i]);
         }
-        this.balloons.forEach(b => list.push(b.body));
-        this.gifts.forEach(g => {
+        for (let i = 0; i < this.balloons.length; i++) list.push(this.balloons[i].body);
+        for (let i = 0; i < this.gifts.length; i++) {
+          const g = this.gifts[i];
           if (g.state === 'closed') {
-            g.baseGroup.children.forEach(c => list.push(c));
-            g.lidGroup.children.forEach(c => list.push(c));
+            const bc = g.baseGroup.children;
+            for (let j = 0; j < bc.length; j++) list.push(bc[j]);
+            const lc = g.lidGroup.children;
+            for (let j = 0; j < lc.length; j++) list.push(lc[j]);
           }
-        });
-        if (this.pinata && !this.pinata.burst && this.pinata.hitMeshes) {
-          this.pinata.hitMeshes.forEach(m => list.push(m));
         }
-        this.cakeMainGroup.children.forEach(c => {
-          if (c.userData && c.userData.type === 'cake') list.push(c);
-        });
-        this.cakeSliceGroup.children.forEach(c => {
-          if (c.userData && c.userData.type === 'cake') list.push(c);
-        });
+        if (this.pinata && !this.pinata.burst && this.pinata.hitMeshes) {
+          const hm = this.pinata.hitMeshes;
+          for (let i = 0; i < hm.length; i++) list.push(hm[i]);
+        }
+        const mc = this.cakeMainGroup.children;
+        for (let i = 0; i < mc.length; i++) {
+          if (mc[i].userData && mc[i].userData.type === 'cake') list.push(mc[i]);
+        }
+        const sc = this.cakeSliceGroup.children;
+        for (let i = 0; i < sc.length; i++) {
+          if (sc[i].userData && sc[i].userData.type === 'cake') list.push(sc[i]);
+        }
         return list;
       }
 
@@ -4834,19 +5202,19 @@
       _nudgeBalloonsWithPointer(speed) {
         this.raycaster.setFromCamera(this.pointer, this.camera);
         const ray = this.raycaster.ray;
-        const right = new THREE.Vector3().crossVectors(ray.direction, new THREE.Vector3(0, 1, 0)).normalize();
-        const impulse = right.multiplyScalar(this.pointerVelocity.x * Math.min(28, speed * 260));
+        const impulse = this._tmpV5.crossVectors(ray.direction, this._upAxis).normalize();
+        impulse.multiplyScalar(this.pointerVelocity.x * Math.min(28, speed * 260));
         impulse.y = this.pointerVelocity.y * 8;
 
-        this.balloons.forEach(b => {
-          const closest = new THREE.Vector3();
-          ray.closestPointToPoint(b.group.position, closest);
-          const dist = closest.distanceTo(b.group.position);
+        for (let i = 0; i < this.balloons.length; i++) {
+          const b = this.balloons[i];
+          ray.closestPointToPoint(b.group.position, this._tmpV6);
+          const dist = this._tmpV6.distanceTo(b.group.position);
           if (dist < 1.35) {
             const factor = (1.35 - dist) / 1.35;
             b.vel.addScaledVector(impulse, factor * 0.45);
           }
-        });
+        }
       }
 
       _dismissHint(immediate = false) {
@@ -4860,7 +5228,7 @@
       }
 
       dismissVolumeGuide(immediate = false) {
-        if (this.volumeGuideDismissed) return;
+        if (this.volumeGuideDismissed && !immediate) return;
         this.volumeGuideDismissed = true;
         if (this.volumeGuideTimer) {
           clearTimeout(this.volumeGuideTimer);
@@ -4938,10 +5306,8 @@
 
       _getStepCoachText(step) {
         if (!step) return '';
-        if (step.id === 'blow') {
-          return this.micGuideFallback
-            ? '🌬️ Hold "Hold to Blow" to blow out the candles!'
-            : '🎤 Tap Mic Blow to blow out the candles!';
+        if (step.id === 'blow' && this.micGuideFallback) {
+          return '🌬️ Hold "Hold to Blow" to blow out the candles!';
         }
         return step.coachText;
       }
@@ -4982,10 +5348,9 @@
           this.focusCamera(step.camera);
         }
 
-        const handEl = document.getElementById('guide-hand');
-        if (handEl) {
-          handEl.classList.remove('hidden');
-          handEl.style.opacity = '1';
+        if (this.handEl) {
+          this.handEl.classList.remove('hidden');
+          this.handEl.style.opacity = '1';
         }
 
         this._syncHandGuideCoachVisibility();
@@ -4998,10 +5363,9 @@
           clearTimeout(this.handGuideAdvanceTimer);
           this.handGuideAdvanceTimer = null;
         }
-        const handEl = document.getElementById('guide-hand');
-        if (handEl) {
-          handEl.style.opacity = '0';
-          handEl.classList.add('hidden');
+        if (this.handEl) {
+          this.handEl.style.opacity = '0';
+          this.handEl.classList.add('hidden');
         }
         this._syncHandGuideCoachVisibility();
       }
@@ -5033,8 +5397,7 @@
 
         // Smoothly guide to the next incomplete celebration step
         if (this.handGuideActive && this.handGuideStepIdx === idx) {
-          const handEl = document.getElementById('guide-hand');
-          if (handEl) handEl.style.opacity = '0';
+          if (this.handEl) this.handEl.style.opacity = '0';
           if (this.handGuideAdvanceTimer) clearTimeout(this.handGuideAdvanceTimer);
           this.handGuideAdvanceTimer = setTimeout(() => {
             this.handGuideAdvanceTimer = null;
@@ -5210,6 +5573,27 @@
         // 9. Update Live Hand Guide Pointer position (tracks UI buttons & 3D objects smoothly)
         this._updateHandGuidePointer();
 
+        // 10. Low-power 30Hz shadow updates & gentle adaptive DPR governor (preserves MSAA & visual fidelity)
+        if (this.isLowPower) {
+          this._shadowFrameIdx = (this._shadowFrameIdx + 1) & 1;
+          if (this._shadowFrameIdx === 0) {
+            this.renderer.shadowMap.needsUpdate = true;
+          }
+          if (dt > 0.034 && this.currentMaxPixelRatio > 1.25) {
+            this._slowFrameAccum += dt;
+            this._slowFrameCount += 1;
+            if (this._slowFrameAccum > 2.0 && this._slowFrameCount >= 45) {
+              this.currentMaxPixelRatio = this.currentMaxPixelRatio > 1.5 ? 1.5 : 1.25;
+              this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.currentMaxPixelRatio));
+              this._slowFrameAccum = 0;
+              this._slowFrameCount = 0;
+            }
+          } else if (dt < 0.022) {
+            this._slowFrameAccum = 0;
+            this._slowFrameCount = 0;
+          }
+        }
+
         this.renderer.render(this.scene, this.camera);
       }
 
@@ -5291,9 +5675,8 @@
             c.smokeTimer -= dt;
             if (c.smokeTimer < 2.1) c.wickMat.color.setHex(0x221b18);
             if (Math.random() < 0.28) {
-              const wp = new THREE.Vector3();
-              c.flamePivot.getWorldPosition(wp);
-              this._spawnCandleSmoke(wp);
+              c.flamePivot.getWorldPosition(this._tmpV2);
+              this._spawnCandleSmoke(this._tmpV2);
             }
           }
         });
@@ -5695,7 +6078,8 @@
           }
 
           if (cf.life <= 0) {
-            this.scene.remove(cf.mesh);
+            cf.mesh.visible = false;
+            this.confettiPool.push(cf.mesh);
             this.confetti.splice(i, 1);
           }
         }
@@ -5706,21 +6090,10 @@
           r.sprite.position.y += r.velY * dt;
           r.velY -= 2.5 * dt;
 
-          // Trail spark
+          // Trail spark (pooled, zero GPU disposal churn)
           if (Math.random() < (this.isLowPower ? 0.35 : 0.65)) {
-            const tr = new THREE.Sprite(
-              new THREE.SpriteMaterial({
-                map: this.whiteGlowTex,
-                color: 0xffe0a3,
-                transparent: true,
-                opacity: 0.75,
-                depthWrite: false,
-                blending: THREE.AdditiveBlending
-              })
-            );
+            const tr = this._acquireSparkSprite(0xffe0a3, 0.22, 0.75);
             tr.position.copy(r.sprite.position);
-            tr.scale.set(0.22, 0.22, 1);
-            this.scene.add(tr);
             this.fireworkSparks.push({
               sprite: tr,
               vel: new THREE.Vector3((Math.random() - 0.5) * 0.6, -1.2, (Math.random() - 0.5) * 0.6),
@@ -5738,7 +6111,7 @@
           }
         }
 
-        // 3. Firework & Sparkle Burst Particles
+        // 3. Firework & Sparkle Burst Particles (recycled via pool)
         for (let i = this.fireworkSparks.length - 1; i >= 0; i--) {
           const sp = this.fireworkSparks[i];
           sp.life -= dt;
@@ -5748,13 +6121,12 @@
           sp.sprite.material.opacity = Math.max(0, sp.life / sp.maxLife);
 
           if (sp.life <= 0) {
-            this.scene.remove(sp.sprite);
-            sp.sprite.material.dispose();
+            this._releaseSparkSprite(sp.sprite);
             this.fireworkSparks.splice(i, 1);
           }
         }
 
-        // 4. Rising Translucent Candle Smoke Wisps
+        // 4. Rising Translucent Candle Smoke Wisps (recycled via pool)
         for (let i = this.smokeParticles.length - 1; i >= 0; i--) {
           const sm = this.smokeParticles[i];
           sm.life -= dt;
@@ -5765,26 +6137,24 @@
           sm.sprite.material.opacity = Math.max(0, (sm.life / sm.maxLife) * 0.4);
 
           if (sm.life <= 0) {
-            this.scene.remove(sm.sprite);
-            sm.sprite.material.dispose();
+            this._releaseSmokeSprite(sm.sprite);
             this.smokeParticles.splice(i, 1);
           }
         }
 
-        // 5. Blow Wind Streaks
+        // 5. Blow Wind Streaks (recycled via pool)
         for (let i = this.windParticles.length - 1; i >= 0; i--) {
           const w = this.windParticles[i];
           w.life -= dt;
           w.mesh.position.addScaledVector(w.vel, dt);
           w.mesh.material.opacity = Math.max(0, w.life * 0.85);
           if (w.life <= 0) {
-            this.scene.remove(w.mesh);
-            w.mesh.material.dispose();
+            this._releaseWindMesh(w.mesh);
             this.windParticles.splice(i, 1);
           }
         }
 
-        // 6. Bouncy 3D Cake & Frosting Crumbs from Knife Slicing
+        // 6. Bouncy 3D Cake & Frosting Crumbs from Knife Slicing (recycled via pool)
         for (let i = this.crumbs.length - 1; i >= 0; i--) {
           const cr = this.crumbs[i];
           cr.life -= dt;
@@ -5806,7 +6176,8 @@
           }
 
           if (cr.life <= 0) {
-            this.scene.remove(cr.mesh);
+            cr.mesh.visible = false;
+            this.crumbPool.push(cr.mesh);
             this.crumbs.splice(i, 1);
           }
         }
@@ -5814,14 +6185,106 @@
     }
 
     /* =====================================================================
-     * 4. BOOTSTRAP ON WINDOW LOAD
+     * 4. PWA READINESS (Embedded Manifest, Install Hook & Offline Shell SW)
+     * ===================================================================== */
+    function initPwaSupport() {
+      try {
+        if (!/^https?:$/.test(window.location.protocol)) return;
+
+        // Capture install prompt cleanly without adding visual clutter to the HUD
+        window.addEventListener('beforeinstallprompt', e => {
+          e.preventDefault();
+          window.__birthdayInstallPrompt = e;
+        });
+
+        // Build crisp 192x192 & 512x512 PNG icons from an offscreen canvas for Android/iOS home-screen install
+        const buildIconPng = size => {
+          const c = document.createElement('canvas');
+          c.width = size;
+          c.height = size;
+          const ctx = c.getContext('2d');
+          const r = size * 0.22;
+          ctx.fillStyle = '#131126';
+          ctx.beginPath();
+          ctx.moveTo(r, 0);
+          ctx.arcTo(size, 0, size, size, r);
+          ctx.arcTo(size, size, 0, size, r);
+          ctx.arcTo(0, size, 0, 0, r);
+          ctx.arcTo(0, 0, size, 0, r);
+          ctx.closePath();
+          ctx.fill();
+
+          const s = size / 128;
+          ctx.fillStyle = '#ffd166';
+          ctx.beginPath();
+          ctx.arc(64 * s, 34 * s, 9 * s, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(60 * s, 41 * s, 8 * s, 20 * s);
+          ctx.fillStyle = '#fff5e4';
+          ctx.fillRect(34 * s, 58 * s, 60 * s, 22 * s);
+          ctx.fillStyle = '#ff6b9d';
+          ctx.fillRect(24 * s, 76 * s, 80 * s, 28 * s);
+          ctx.fillStyle = '#f4c44e';
+          ctx.fillRect(20 * s, 100 * s, 88 * s, 8 * s);
+          return c.toDataURL('image/png');
+        };
+
+        const manifest = {
+          name: '3D Interactive Birthday Playground',
+          short_name: 'Birthday 3D',
+          start_url: window.location.href,
+          display: 'standalone',
+          orientation: 'any',
+          background_color: '#131126',
+          theme_color: '#131126',
+          icons: [
+            { src: buildIconPng(192), sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+            { src: buildIconPng(512), sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+          ]
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = URL.createObjectURL(manifestBlob);
+        document.head.appendChild(manifestLink);
+
+        // Register companion offline-shell service worker when deployed on HTTPS or localhost
+        const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+        if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || isLocal)) {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
+      } catch (e) {}
+    }
+
+    function loadFallbackScript(src) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.async = false;
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error('Failed to load ' + src));
+        document.head.appendChild(s);
+      });
+    }
+
+    /* =====================================================================
+     * 5. BOOTSTRAP ON WINDOW LOAD
      * ===================================================================== */
     window.onload = async function () {
+      initPwaSupport();
       try {
         const linkConfig = parseBirthdayLinkConfig();
         if (linkConfig.isExpired) {
           showExpiredScreen(linkConfig);
           return;
+        }
+        // Automatic backup CDN fallback if jsDelivr was blocked or timed out on mobile networks
+        if (typeof window.THREE === 'undefined') {
+          await loadFallbackScript('https://unpkg.com/three@0.128.0/build/three.min.js');
+        }
+        if (typeof window.THREE !== 'undefined' && typeof window.THREE.OrbitControls !== 'function') {
+          await loadFallbackScript('https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js').catch(() => {});
         }
         if (document.fonts && typeof document.fonts.load === 'function') {
           await Promise.race([
@@ -5834,12 +6297,7 @@
       } catch (err) {
         console.error('Failed to initialize 3D Birthday Playground:', err);
         const fallback = document.getElementById('webgl-fallback');
-        const header = document.querySelector('header');
-        const footer = document.querySelector('footer');
-        const hint = document.getElementById('hint-pill');
-        if (header) header.classList.add('hidden');
-        if (footer) footer.classList.add('hidden');
-        if (hint) hint.classList.add('hidden');
+        _hideMainHud();
         if (fallback) {
           fallback.classList.remove('hidden');
           fallback.classList.add('flex');
